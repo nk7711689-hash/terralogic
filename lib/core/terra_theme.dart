@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 abstract final class TerraTheme {
   static final ValueNotifier<bool> isDarkMode = ValueNotifier(false);
-  static const ink = Color(0xFF173B32);
-  static const forest = Color(0xFF215C45);
+  static const ink = Color(0xFF173D32);
+  static const forest = Color(0xFF145C43);
+  static const primaryGreen = Color(0xFF19764F);
+  static const lightGreen = Color(0xFFE8F4E9);
   static const olive = Color(0xFF6D8B62);
   static const sage = Color(0xFFAFC7A8);
-  static const mist = Color(0xFFF2F6F3);
-  static const paper = Color(0xFFFCFDFB);
+  static const mist = Color(0xFFF4F8F5);
+  static const paper = Color(0xFFFFFFFF);
   static const line = Color(0xFFDCE7DE);
   static const blue = Color(0xFF2C6970);
   static const amber = Color(0xFFD39A3A);

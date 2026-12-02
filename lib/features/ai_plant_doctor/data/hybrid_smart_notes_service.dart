@@ -129,6 +129,47 @@ class HybridSmartNotesService {
     );
   }
 
+  static Future<bool> deleteLocalRecord({
+    required Map<String, dynamic> record,
+    String? userUid,
+  }) async {
+    final preferences = await SharedPreferences.getInstance();
+    final existing = preferences.getStringList(_historyKey) ?? <String>[];
+    final target = jsonEncode(record);
+    final retained = <String>[];
+    var removed = false;
+
+    for (final item in existing) {
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(item);
+      } on FormatException {
+        retained.add(item);
+        continue;
+      }
+
+      final matchesUser =
+          userUid == null ||
+          (decoded is Map<String, dynamic> &&
+              decoded['user_uid']?.toString() == userUid);
+      if (!removed &&
+          matchesUser &&
+          decoded is Map<String, dynamic> &&
+          jsonEncode(decoded) == target) {
+        removed = true;
+      } else {
+        retained.add(item);
+      }
+    }
+
+    if (!removed) return false;
+    final saved = await preferences.setStringList(_historyKey, retained);
+    if (!saved) {
+      throw StateError('Failed to save the updated diagnosis history.');
+    }
+    return true;
+  }
+
   static Future<List<Map<String, dynamic>>> loadLocal({String? userUid}) async {
     final preferences = await SharedPreferences.getInstance();
     final values = preferences.getStringList(_historyKey) ?? <String>[];

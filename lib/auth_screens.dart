@@ -50,7 +50,7 @@ class _SplashScreenState extends State<SplashScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset('assets/images/logo.jpg', width: 110, height: 110),
+            Image.asset('assets/images/logo.png', width: 110, height: 110),
             const SizedBox(height: 20),
             const Text(
               'TerraLogic',
@@ -341,7 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         children: [
                           Image.asset(
-                            'assets/images/logo.jpg',
+                            'assets/images/logo.png',
                             width: 80,
                             height: 80,
                           ),

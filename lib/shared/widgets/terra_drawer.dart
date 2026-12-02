@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:terralogic/core/cloudinary_service.dart';
 import 'package:terralogic/core/farm_session_service.dart';
 import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/terra_theme.dart';
@@ -540,8 +540,6 @@ class _TerraDrawerState extends State<TerraDrawer> {
     );
   }
 
-  String _profileImagePath(User user) => 'profile_images/${user.uid}.jpg';
-
   Future<void> _chooseProfileImage(bool isAr) async {
     if (_isUploadingImage) return;
     final hasPhoto =
@@ -621,9 +619,12 @@ class _TerraDrawerState extends State<TerraDrawer> {
 
     setState(() => _isUploadingImage = true);
     try {
-      final ref = FirebaseStorage.instance.ref().child(_profileImagePath(user));
-      await ref.putFile(File(picked.path));
-      final url = await ref.getDownloadURL();
+      final url = await const CloudinaryService().uploadImage(
+        File(picked.path),
+      );
+      if (url == null) {
+        throw const FormatException('Cloudinary returned no secure_url.');
+      }
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'photo_url': url,
       }, SetOptions(merge: true));
@@ -655,13 +656,6 @@ class _TerraDrawerState extends State<TerraDrawer> {
 
     setState(() => _isUploadingImage = true);
     try {
-      final ref = FirebaseStorage.instance.ref().child(_profileImagePath(user));
-      try {
-        await ref.delete();
-      } on FirebaseException catch (error) {
-        if (error.code != 'object-not-found') rethrow;
-      }
-
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'photo_url': FieldValue.delete(),
       }, SetOptions(merge: true));

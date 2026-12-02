@@ -10,12 +10,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:terralogic/core/cloudinary_service.dart';
 import 'package:terralogic/core/farm_session_service.dart';
 import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/features/ai_plant_doctor/data/plant_disease_service.dart';
 import 'package:terralogic/features/ai_plant_doctor/data/hybrid_smart_notes_service.dart';
+import 'package:terralogic/features/ai_plant_doctor/presentation/screens/diagnosis_detail_screen.dart';
+import 'package:terralogic/features/ai_plant_doctor/presentation/screens/diagnosis_history_card.dart';
 import 'package:terralogic/auth_screens.dart';
 import 'package:terralogic/signup_screen.dart';
 import 'package:terralogic/shared/widgets/terra_drawer.dart';
@@ -1157,6 +1160,13 @@ const Map<String, DiseaseDetail> kPlantDiseasesBilingual = {
   ),
 };
 
+class _DiagnosisHistoryEntry {
+  const _DiagnosisHistoryEntry({required this.record, this.documentId});
+
+  final Map<String, dynamic> record;
+  final String? documentId;
+}
+
 class PlantDoctorScreen extends StatefulWidget {
   final bool? isArabic;
   final bool openDiagnosisOnStart;
@@ -1185,7 +1195,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
   Interpreter? _interpreter;
   List<String> _labels = [];
   bool _isClassifying = false;
-  bool _showDiagnosisTools = false;
+  bool _showDiagnosisTools = true;
   String? _statusMessage;
   double? _confidence;
 
@@ -1300,13 +1310,12 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
   }
 
   void _closeDiagnosis() {
-    if (widget.openDiagnosisOnStart) {
+    if (widget.openDiagnosisOnStart || Navigator.canPop(context)) {
       Navigator.of(context).pop();
       return;
     }
 
     setState(() {
-      _showDiagnosisTools = false;
       _image = null;
       _diseaseResult = null;
       _confidence = null;
@@ -1907,11 +1916,21 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
         }
       }
 
+      final recordId = FirebaseFirestore.instance
+          .collection('diagnosis_history')
+          .doc()
+          .id;
       final localRecord = {
+        'record_id': recordId,
         'farm_code': FarmSessionService.currentFarmCode,
         'user_uid': FirebaseAuth.instance.currentUser?.uid ?? '',
+        'created_by_name':
+            FarmSessionService.currentUserProfile.value?['name']?.toString() ??
+            FirebaseAuth.instance.currentUser?.displayName ??
+            (isAr ? 'غير معروف' : 'Unknown'),
         'disease_name_ar': diseaseAr,
         'disease_name_en': diseaseEn,
+        'disease_description': finalData['description']?.toString() ?? '',
         'crop_name_ar': cropNameAr,
         'crop_name_en': cropNameEn,
         'disease_raw_key': diseaseRawKey,
@@ -1923,6 +1942,9 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
         'note_guidance': customGuidance,
         'smart_note_recommendation': smartNoteResult?.recommendation ?? '',
         'smart_note_online': smartNoteResult?.online ?? false,
+        'fertilizer': customFert ?? finalData['fertilizer'],
+        'treatments': finalData['treatments'],
+        'image_path': _image?.path ?? '',
         'created_at': DateTime.now().toIso8601String(),
       };
       unawaited(HybridSmartNotesService.saveLocal(record: localRecord));
@@ -1951,11 +1973,13 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
           _persistDiagnosisInBackground(
             farmCode: farmCode,
             record: {
+              'record_id': recordId,
               'farm_code': farmCode,
               'crop_name_ar': cropNameAr,
               'crop_name_en': cropNameEn,
               'disease_name_ar': diseaseAr,
               'disease_name_en': diseaseEn,
+              'disease_description': finalData['description']?.toString() ?? '',
               'disease_raw_key': diseaseRawKey,
               'display_name': displayName,
               'confidence': maxVal,
@@ -1974,6 +1998,8 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
               'createdAt': FieldValue.serverTimestamp(),
             },
             notify: !diseaseRawKey.contains('healthy'),
+            imageFile: _image,
+            isArabic: isAr,
             cropName: isAr ? cropNameAr : cropNameEn,
             diseaseAr: diseaseAr,
             diseaseEn: diseaseEn,
@@ -1999,15 +2025,22 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     required String farmCode,
     required Map<String, dynamic> record,
     required bool notify,
+    required File? imageFile,
+    required bool isArabic,
     required String cropName,
     required String diseaseAr,
     required String diseaseEn,
   }) async {
     if (!FarmSessionService.canSaveDiagnosis) return;
     try {
-      await FirebaseFirestore.instance
+      final diagnosisDocument = await FirebaseFirestore.instance
           .collection('diagnosis_history')
           .add(record);
+      if (imageFile != null) {
+        unawaited(
+          _uploadDiagnosisImage(diagnosisDocument, imageFile, isArabic),
+        );
+      }
       if (notify) {
         await FarmNotificationService.notifyDiseaseDetected(
           cropName,
@@ -2018,6 +2051,31 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       }
     } catch (_) {
       // The local diagnosis is already visible; syncing is best effort.
+    }
+  }
+
+  Future<void> _uploadDiagnosisImage(
+    DocumentReference<Map<String, dynamic>> diagnosisDocument,
+    File imageFile,
+    bool isArabic,
+  ) async {
+    try {
+      final imageUrl = await const CloudinaryService().uploadImage(imageFile);
+      if (imageUrl == null) {
+        throw const FormatException('Cloudinary returned no secure_url.');
+      }
+      await diagnosisDocument.update({'image_url': imageUrl});
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'حُفظ التشخيص، لكن تعذر حفظ صورته في السجل: $error'
+                : 'Diagnosis saved, but its image could not be stored: $error',
+          ),
+        ),
+      );
     }
   }
 
@@ -2091,54 +2149,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: ctx,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            const Icon(
-              Icons.warning_amber_rounded,
-              color: Colors.red,
-              size: 26,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isAr ? 'تأكيد الحذف' : 'Confirm Delete',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ],
-        ),
-        content: Text(
-          isAr
-              ? 'هل أنت متأكد من حذف سجل التشخيص "$diseaseName"؟\r\nلا يمكن التراجع عن هذه العملية.'
-              : 'Are you sure you want to delete the diagnosis record "$diseaseName"?\r\nThis action cannot be undone.',
-          style: const TextStyle(fontSize: 13, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(
-              isAr ? 'إلغاء' : 'Cancel',
-              style: TextStyle(color: Colors.grey.shade700),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-            ),
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: Text(
-              isAr ? 'حذف نهائياً' : 'Delete',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await _confirmDiagnosisDelete(ctx, isAr, diseaseName);
 
     if (confirmed == true) {
       try {
@@ -2171,8 +2182,151 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     }
   }
 
+  Future<bool> _confirmDiagnosisDelete(
+    BuildContext context,
+    bool isAr,
+    String diagnosisName,
+  ) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Colors.red,
+                  size: 26,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isAr ? 'تأكيد الحذف' : 'Confirm Delete',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              isAr
+                  ? 'هل أنت متأكد من حذف سجل التشخيص "$diagnosisName"؟\r\nلا يمكن التراجع عن هذه العملية.'
+                  : 'Are you sure you want to delete the diagnosis record "$diagnosisName"?\r\nThis action cannot be undone.',
+              style: const TextStyle(fontSize: 13, height: 1.5),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: Text(
+                  isAr ? 'إلغاء' : 'Cancel',
+                  style: TextStyle(color: Colors.grey.shade700),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red.shade700,
+                ),
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                child: Text(
+                  isAr ? 'حذف نهائياً' : 'Delete',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<bool> _deleteLocalDiagnosisRecord(
+    BuildContext context,
+    Map<String, dynamic> record,
+    bool isAr,
+  ) async {
+    final crop = isAr
+        ? record['crop_name_ar'] ?? record['crop_name_en'] ?? ''
+        : record['crop_name_en'] ?? record['crop_name_ar'] ?? '';
+    final diagnosis = isAr
+        ? record['disease_name_ar'] ??
+              record['disease_name_en'] ??
+              record['display_name'] ??
+              ''
+        : record['disease_name_en'] ??
+              record['disease_name_ar'] ??
+              record['display_name'] ??
+              '';
+    final confirmed = await _confirmDiagnosisDelete(
+      context,
+      isAr,
+      '$crop: $diagnosis',
+    );
+    if (!confirmed) return false;
+
+    try {
+      final deleted = await HybridSmartNotesService.deleteLocalRecord(
+        record: record,
+        userUid: FirebaseAuth.instance.currentUser?.uid ?? '',
+      );
+      if (!context.mounted) return deleted;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            deleted
+                ? (isAr
+                      ? 'تم حذف سجل التشخيص بنجاح ✅'
+                      : 'Diagnosis record deleted successfully ✅')
+                : (isAr
+                      ? 'تعذر العثور على السجل المحلي لحذفه'
+                      : 'The local diagnosis record could not be found'),
+          ),
+          backgroundColor: deleted
+              ? const Color(0xFF2E7D32)
+              : Colors.orange.shade800,
+        ),
+      );
+      return deleted;
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isAr ? 'خطأ أثناء الحذف: $error' : 'Delete failed: $error',
+            ),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  void _showDeletePermissionMessage(BuildContext context, bool isAr) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isAr
+              ? '🔒 لا تملك الصلاحية لحذف هذا السجل'
+              : '🔒 You do not have permission to delete this record',
+        ),
+        backgroundColor: Colors.orange.shade800,
+      ),
+    );
+  }
+
   void _showDiagnosisHistoryBottomSheet(BuildContext ctx, bool isAr) {
     final farmCode = FarmSessionService.currentFarmCode;
+    final historyStream = FirebaseFirestore.instance
+        .collection('diagnosis_history')
+        .where(
+          'farm_code',
+          isEqualTo: farmCode.isEmpty ? 'FARM-DEFAULT' : farmCode,
+        )
+        .snapshots();
     // تحديد صلاحية الحذف: المالك والمدير والآدمن فقط
     final canDelete =
         FarmSessionService.isManager ||
@@ -2186,196 +2340,202 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
-        return Directionality(
-          textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-          child: Container(
-            height: MediaQuery.of(sheetCtx).size.height * 0.80,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        isAr
-                            ? '📋 سجل الفحوصات والتشخيصات السابقة'
-                            : '📋 Past Diagnosis History',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: Color(0xFF1B5E20),
-                        ),
+        final userUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+        var localHistoryFuture = HybridSmartNotesService.loadLocal(
+          userUid: userUid,
+        );
+        return StatefulBuilder(
+          builder: (sheetCtx, setModalState) => Directionality(
+            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+            child: Container(
+              height: MediaQuery.of(sheetCtx).size.height * 0.80,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => Navigator.pop(sheetCtx),
-                    ),
-                  ],
-                ),
-                // شريط الصلاحيات — يُظهر للمستخدم ما إذا كان بإمكانه الحذف
-                if (!canDelete)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.orange.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.lock_outline,
-                          size: 14,
-                          color: Colors.orange.shade800,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            isAr
-                                ? 'عرض فقط — صلاحية الحذف مقتصرة على المدير والمالك'
-                                : 'View only — deletion is restricted to Admin/Owner',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.orange.shade800,
-                            ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          isAr
+                              ? '📋 سجل الفحوصات والتشخيصات السابقة'
+                              : '📋 Past Diagnosis History',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: Color(0xFF1B5E20),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                const Divider(height: 8),
-                Expanded(
-                  child: Column(
-                    children: [
-                      FutureBuilder<List<Map<String, dynamic>>>(
-                        future: HybridSmartNotesService.loadLocal(
-                          userUid: FirebaseAuth.instance.currentUser?.uid ?? '',
-                        ),
-                        builder: (context, localSnapshot) {
-                          final localRecords = localSnapshot.data ?? [];
-                          if (localRecords.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return Container(
-                            constraints: const BoxConstraints(maxHeight: 150),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: ListView.builder(
-                              shrinkWrap: true,
-                              itemCount: localRecords.length > 3
-                                  ? 3
-                                  : localRecords.length,
-                              itemBuilder: (context, index) {
-                                final record = localRecords[index];
-                                final crop = isAr
-                                    ? record['crop_name_ar'] ?? 'محصول'
-                                    : record['crop_name_en'] ?? 'Crop';
-                                final disease = isAr
-                                    ? record['disease_name_ar'] ??
-                                          record['disease_raw_key'] ??
-                                          ''
-                                    : record['disease_name_en'] ??
-                                          record['disease_raw_key'] ??
-                                          '';
-                                final recommendation =
-                                    record['smart_note_recommendation']
-                                        ?.toString() ??
-                                    '';
-                                final wasOnline =
-                                    record['smart_note_online'] == true;
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 6),
-                                  color: Colors.blue.shade50,
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(
-                                      wasOnline
-                                          ? Icons.cloud_done_rounded
-                                          : Icons.offline_bolt_rounded,
-                                      color: wasOnline
-                                          ? Colors.green
-                                          : Colors.blueGrey,
-                                    ),
-                                    title: Text(
-                                      '$crop: $disease',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      recommendation.isEmpty
-                                          ? (isAr
-                                                ? 'محفوظ محلياً'
-                                                : 'Saved locally')
-                                          : recommendation,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          );
-                        },
                       ),
-                      Expanded(
-                        child: StreamBuilder<QuerySnapshot>(
-                          stream: FirebaseFirestore.instance
-                              .collection('diagnosis_history')
-                              .where(
-                                'farm_code',
-                                isEqualTo: farmCode.isEmpty
-                                    ? 'FARM-DEFAULT'
-                                    : farmCode,
-                              )
-                              .snapshots(),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.pop(sheetCtx),
+                      ),
+                    ],
+                  ),
+                  // شريط الصلاحيات — يُظهر للمستخدم ما إذا كان بإمكانه الحذف
+                  if (!canDelete)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.lock_outline,
+                            size: 14,
+                            color: Colors.orange.shade800,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              isAr
+                                  ? 'عرض فقط — صلاحية الحذف مقتصرة على المدير والمالك'
+                                  : 'View only — deletion is restricted to Admin/Owner',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.orange.shade800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const Divider(height: 8),
+                  Expanded(
+                    child: FutureBuilder<List<Map<String, dynamic>>>(
+                      future: localHistoryFuture,
+                      builder: (context, localSnapshot) {
+                        final localRecords = (localSnapshot.data ?? [])
+                            .where(DiagnosisHistoryCard.isValidDiagnosis)
+                            .toList();
+                        return StreamBuilder<
+                          QuerySnapshot<Map<String, dynamic>>
+                        >(
+                          stream: historyStream,
                           builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: CircularProgressIndicator(
-                                  color: Color(0xFF2E7D32),
+                            if (snapshot.hasError &&
+                                localRecords.isEmpty &&
+                                localSnapshot.connectionState !=
+                                    ConnectionState.waiting) {
+                              return Center(
+                                child: Text(
+                                  isAr
+                                      ? 'تعذر تحميل سجل التشخيص'
+                                      : 'Unable to load diagnosis history',
+                                  style: TextStyle(color: Colors.red.shade700),
                                 ),
                               );
                             }
 
-                            var docs = snapshot.hasData
-                                ? snapshot.data!.docs
-                                : [];
+                            final docs = (snapshot.data?.docs ?? [])
+                                .where(
+                                  (doc) =>
+                                      DiagnosisHistoryCard.isValidDiagnosis(
+                                        doc.data(),
+                                      ),
+                                )
+                                .toList();
+                            final seenRecordIds = <String>{};
+                            docs.removeWhere((doc) {
+                              final recordId = doc
+                                  .data()['record_id']
+                                  ?.toString()
+                                  .trim();
+                              return recordId != null &&
+                                  recordId.isNotEmpty &&
+                                  !seenRecordIds.add(recordId);
+                            });
 
-                            // ترتيب تنازلي حسب التاريخ (الأحدث أولاً)
                             docs.sort((a, b) {
-                              final aTime =
-                                  (a.data()
-                                          as Map<String, dynamic>)['createdAt']
-                                      as Timestamp?;
-                              final bTime =
-                                  (b.data()
-                                          as Map<String, dynamic>)['createdAt']
-                                      as Timestamp?;
+                              final aTime = DiagnosisHistoryCard.recordDate(
+                                a.data(),
+                              );
+                              final bTime = DiagnosisHistoryCard.recordDate(
+                                b.data(),
+                              );
                               if (aTime == null && bTime == null) return 0;
                               if (aTime == null) return 1;
                               if (bTime == null) return -1;
                               return bTime.compareTo(aTime);
                             });
 
-                            if (docs.isEmpty) {
+                            final cloudRecords = docs
+                                .map((doc) => doc.data())
+                                .toList();
+                            final localOnlyRecords = snapshot.hasData
+                                ? DiagnosisHistoryCard.localRecordsNotInCloud(
+                                    localRecords,
+                                    cloudRecords,
+                                  )
+                                : localRecords;
+                            final entries = [
+                              ...localOnlyRecords.map(
+                                (record) =>
+                                    _DiagnosisHistoryEntry(record: record),
+                              ),
+                              ...docs.map(
+                                (doc) => _DiagnosisHistoryEntry(
+                                  record: doc.data(),
+                                  documentId: doc.id,
+                                ),
+                              ),
+                            ];
+                            entries.sort((a, b) {
+                              final aTime = DiagnosisHistoryCard.recordDate(
+                                a.record,
+                              );
+                              final bTime = DiagnosisHistoryCard.recordDate(
+                                b.record,
+                              );
+                              if (aTime == null && bTime == null) return 0;
+                              if (aTime == null) return 1;
+                              if (bTime == null) return -1;
+                              return bTime.compareTo(aTime);
+                            });
+
+                            if (entries.isEmpty) {
+                              if (snapshot.connectionState ==
+                                      ConnectionState.waiting ||
+                                  localSnapshot.connectionState ==
+                                      ConnectionState.waiting) {
+                                return const Center(
+                                  child: CircularProgressIndicator(
+                                    color: Color(0xFF2E7D32),
+                                  ),
+                                );
+                              }
+                              if (localSnapshot.hasError) {
+                                return Center(
+                                  child: Text(
+                                    isAr
+                                        ? 'تعذر تحميل سجل التشخيص المحلي'
+                                        : 'Unable to load local diagnosis history',
+                                    style: TextStyle(
+                                      color: Colors.red.shade700,
+                                    ),
+                                  ),
+                                );
+                              }
                               return Center(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -2411,259 +2571,168 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                               );
                             }
 
-                            return ListView.builder(
-                              itemCount: docs.length,
-                              itemBuilder: (context, idx) {
-                                final doc = docs[idx];
-                                final docId = doc.id;
-                                final d = doc.data() as Map<String, dynamic>;
-                                final diseaseName = isAr
-                                    ? (d['disease_name_ar'] ??
-                                          d['disease_raw_key'] ??
-                                          '')
-                                    : (d['disease_name_en'] ??
-                                          d['disease_raw_key'] ??
-                                          '');
-                                final crop = isAr
-                                    ? (d['crop_name_ar'] ?? 'محصول')
-                                    : (d['crop_name_en'] ?? 'Crop');
-                                final double conf = (d['confidence'] is num)
-                                    ? (d['confidence'] as num).toDouble()
-                                    : 0.0;
-                                final notes = d['notes']?.toString() ?? '';
-                                final fert = d['fertilizer']?.toString() ?? '';
-                                final Timestamp? ts =
-                                    d['createdAt'] as Timestamp?;
-                                final bool isHealthy =
-                                    (d['disease_raw_key']?.toString() ?? '')
-                                        .contains('healthy');
-                                final docCreatorName =
-                                    d['created_by_name']?.toString() ?? '';
-
-                                final hasDeletePermission = canDelete;
-
-                                String dateStr = '';
-                                if (ts != null) {
-                                  final dt = ts.toDate();
-                                  dateStr =
-                                      '${dt.year}/${dt.month.toString().padLeft(2, '0')}/${dt.day.toString().padLeft(2, '0')} '
-                                      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-                                }
-
-                                return Card(
-                                  elevation: 0,
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    side: BorderSide(
-                                      color: isHealthy
-                                          ? Colors.green.shade200
-                                          : Colors.orange.shade200,
+                            return Column(
+                              children: [
+                                if (snapshot.hasError)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Text(
+                                      isAr
+                                          ? 'تعذر تحميل التحديثات السحابية؛ يعرض السجل المحلي.'
+                                          : 'Cloud updates unavailable; showing local history.',
+                                      style: TextStyle(
+                                        color: Colors.orange.shade800,
+                                        fontSize: 12,
+                                      ),
                                     ),
                                   ),
-                                  child: ExpansionTile(
-                                    leading: Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: isHealthy
-                                            ? const Color(0xFFE8F5E9)
-                                            : Colors.orange.shade50,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Icon(
-                                        isHealthy
-                                            ? Icons.check_circle_outline_rounded
-                                            : Icons.spa_rounded,
-                                        color: isHealthy
-                                            ? const Color(0xFF2E7D32)
-                                            : Colors.orange.shade800,
-                                        size: 22,
-                                      ),
-                                    ),
-                                    title: Text(
-                                      '$crop: $diseaseName',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13.5,
-                                      ),
-                                    ),
-                                    subtitle: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '$dateStr · ${isAr ? 'دقة' : 'Conf'}: ${(conf * 100).toStringAsFixed(0)}%',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.grey.shade600,
+                                Expanded(
+                                  child: ListView.builder(
+                                    padding: EdgeInsets.zero,
+                                    itemCount: entries.length,
+                                    itemBuilder: (context, index) {
+                                      final entry = entries[index];
+                                      final record = entry.record;
+                                      final docId = entry.documentId;
+                                      if (docId == null) {
+                                        return DiagnosisHistoryCard(
+                                          record: record,
+                                          isArabic: isAr,
+                                          onTap: () => _openDiagnosisDetails(
+                                            sheetCtx,
+                                            record,
+                                            isAr,
                                           ),
-                                        ),
-                                        if (docCreatorName.isNotEmpty)
-                                          Text(
-                                            '${isAr ? 'بواسطة' : 'by'}: $docCreatorName',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color: Colors.grey.shade500,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    // ===== زر الحذف =====
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (hasDeletePermission)
-                                          IconButton(
-                                            icon: const Icon(
+                                          action: IconButton(
+                                            tooltip: !canDelete
+                                                ? (isAr
+                                                      ? 'لا تملك الصلاحية لحذف هذا السجل'
+                                                      : 'You do not have permission to delete this record')
+                                                : (isAr
+                                                      ? 'حذف هذا السجل'
+                                                      : 'Delete record'),
+                                            icon: Icon(
                                               Icons.delete_outline_rounded,
-                                              color: Colors.red,
+                                              color: canDelete
+                                                  ? Colors.red
+                                                  : Colors.grey.shade400,
                                               size: 20,
                                             ),
-                                            tooltip: isAr
-                                                ? 'حذف هذا السجل'
-                                                : 'Delete record',
-                                            onPressed: () =>
-                                                _deleteDiagnosisRecord(
-                                                  sheetCtx,
-                                                  docId,
-                                                  isAr,
-                                                  '$crop: $diseaseName',
-                                                ),
-                                          )
-                                        else
-                                          IconButton(
-                                            icon: Icon(
-                                              Icons.lock_outline_rounded,
-                                              color: Colors.grey.shade400,
-                                              size: 18,
-                                            ),
-                                            tooltip: isAr
-                                                ? 'لا تملك الصلاحية لحذف هذا السجل'
-                                                : 'You do not have permission to delete this record',
-                                            onPressed: () {
-                                              ScaffoldMessenger.of(
-                                                context,
-                                              ).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    isAr
-                                                        ? '🔒 لا تملك الصلاحية لحذف هذا السجل'
-                                                        : '🔒 You do not have permission to delete this record',
-                                                  ),
-                                                  backgroundColor:
-                                                      Colors.orange.shade800,
-                                                ),
-                                              );
-                                            },
+                                            onPressed: canDelete
+                                                ? () async {
+                                                    final deleted =
+                                                        await _deleteLocalDiagnosisRecord(
+                                                          sheetCtx,
+                                                          record,
+                                                          isAr,
+                                                        );
+                                                    if (deleted) {
+                                                      setModalState(() {
+                                                        localHistoryFuture =
+                                                            HybridSmartNotesService.loadLocal(
+                                                              userUid: userUid,
+                                                            );
+                                                      });
+                                                    }
+                                                  }
+                                                : () =>
+                                                      _showDeletePermissionMessage(
+                                                        context,
+                                                        isAr,
+                                                      ),
                                           ),
-                                        const Icon(
-                                          Icons.expand_more_rounded,
-                                          color: Colors.grey,
-                                          size: 20,
-                                        ),
-                                      ],
-                                    ),
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
-                                          0,
-                                          16,
-                                          14,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            if (notes.isNotEmpty) ...[
-                                              Row(
-                                                children: [
-                                                  const Icon(
-                                                    Icons.notes_rounded,
-                                                    size: 14,
-                                                    color: Colors.blueGrey,
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  Expanded(
-                                                    child: Text(
-                                                      isAr
-                                                          ? 'ملاحظات المزارع: $notes'
-                                                          : 'Farmer Notes: $notes',
-                                                      style: const TextStyle(
-                                                        fontSize: 12,
-                                                        color: Colors.blueGrey,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
+                                        );
+                                      }
+
+                                      final crop = isAr
+                                          ? (record['crop_name_ar'] ?? 'محصول')
+                                          : (record['crop_name_en'] ?? 'Crop');
+                                      final diseaseName = isAr
+                                          ? (record['disease_name_ar'] ??
+                                                record['disease_name_en'] ??
+                                                record['display_name'] ??
+                                                record['disease_raw_key'] ??
+                                                '')
+                                          : (record['disease_name_en'] ??
+                                                record['disease_name_ar'] ??
+                                                record['display_name'] ??
+                                                record['disease_raw_key'] ??
+                                                '');
+                                      final recordTitle = '$crop: $diseaseName';
+                                      final Widget action = canDelete
+                                          ? IconButton(
+                                              tooltip: isAr
+                                                  ? 'حذف هذا السجل'
+                                                  : 'Delete record',
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                color: Colors.red,
+                                                size: 20,
                                               ),
-                                              const SizedBox(height: 8),
-                                            ],
-                                            if (fert.isNotEmpty)
-                                              Container(
-                                                padding: const EdgeInsets.all(
-                                                  10,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xFFF1F8E9,
+                                              onPressed: () =>
+                                                  _deleteDiagnosisRecord(
+                                                    sheetCtx,
+                                                    docId,
+                                                    isAr,
+                                                    recordTitle,
                                                   ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                  border: Border.all(
-                                                    color:
-                                                        Colors.green.shade200,
-                                                  ),
-                                                ),
-                                                child: Row(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    const Text(
-                                                      '🌱',
-                                                      style: TextStyle(
-                                                        fontSize: 14,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Expanded(
-                                                      child: Text(
-                                                        isAr
-                                                            ? 'السماد الموصى به:\r\n$fert'
-                                                            : 'Recommended Fertilizer:\r\n$fert',
-                                                        style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: Colors
-                                                              .green
-                                                              .shade900,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          height: 1.4,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
+                                            )
+                                          : IconButton(
+                                              tooltip: isAr
+                                                  ? 'لا تملك الصلاحية لحذف هذا السجل'
+                                                  : 'You do not have permission to delete this record',
+                                              icon: Icon(
+                                                Icons.delete_outline_rounded,
+                                                color: Colors.grey.shade400,
+                                                size: 20,
                                               ),
-                                          ],
+                                              onPressed: () {
+                                                _showDeletePermissionMessage(
+                                                  context,
+                                                  isAr,
+                                                );
+                                              },
+                                            );
+
+                                      return DiagnosisHistoryCard(
+                                        record: record,
+                                        isArabic: isAr,
+                                        onTap: () => _openDiagnosisDetails(
+                                          sheetCtx,
+                                          record,
+                                          isAr,
                                         ),
-                                      ),
-                                    ],
+                                        action: action,
+                                      );
+                                    },
                                   ),
-                                );
-                              },
+                                ),
+                              ],
                             );
                           },
-                        ),
-                      ),
-                    ],
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+
+  void _openDiagnosisDetails(
+    BuildContext context,
+    Map<String, dynamic> record,
+    bool isArabic,
+  ) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            DiagnosisDetailScreen(record: record, isArabic: isArabic),
+      ),
     );
   }
 
@@ -2680,45 +2749,64 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFF4F8F5),
         drawer: widget.openDiagnosisOnStart
             ? null
             : TerraDrawer(isArabic: isAr),
         appBar: AppBar(
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: widget.openDiagnosisOnStart
-                  ? const Icon(Icons.arrow_back_rounded)
-                  : _buildTopAvatar(
-                      profilePhoto ??
-                          FirebaseAuth.instance.currentUser?.photoURL,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          titleSpacing: 0,
+          automaticallyImplyLeading: false,
+          leadingWidth: 56,
+          leading: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: Center(
+              child: Material(
+                color: Colors.white,
+                shape: const CircleBorder(),
+                elevation: 1,
+                shadowColor: Colors.black12,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _closeDiagnosis,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    child: Icon(
+                      isAr
+                          ? Icons.arrow_forward_rounded
+                          : Icons.arrow_back_rounded,
+                      color: const Color(0xFF145C43),
+                      size: 20,
                     ),
-              tooltip: widget.openDiagnosisOnStart
-                  ? (isAr ? 'العودة للرئيسية' : 'Back to home')
-                  : (isAr ? 'الحساب' : 'Account'),
-              onPressed: widget.openDiagnosisOnStart
-                  ? _closeDiagnosis
-                  : () => Scaffold.of(context).openDrawer(),
+                  ),
+                ),
+              ),
             ),
           ),
           title: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  'assets/images/logo.jpg',
-                  width: 32,
-                  height: 32,
-                ),
-              ),
-              const SizedBox(width: 8),
               const Text(
                 'TerraLogic',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: _sage,
+                  color: Color(0xFF173D32),
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/images/logo.png',
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.cover,
                 ),
               ),
             ],
@@ -2726,982 +2814,498 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
           actions: [
             if (FirebaseAuth.instance.currentUser == null)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                child: FilledButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  ),
-                  icon: const Icon(Icons.login_rounded, size: 17),
-                  label: Text(
-                    isAr ? 'تسجيل الدخول' : 'Login',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                padding: const EdgeInsetsDirectional.only(
+                  end: 12,
+                  top: 8,
+                  bottom: 8,
+                ),
+                child: Material(
+                  color: const Color(0xFF145C43),
+                  borderRadius: BorderRadius.circular(22),
+                  elevation: 0,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
                     ),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF2E7D32),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.login_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            isAr ? 'تسجيل الدخول' : 'Log in',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            if (!widget.openDiagnosisOnStart)
+              )
+            else ...[
               IconButton(
-                icon: const Icon(Icons.history_rounded, color: _sage),
+                icon: const Icon(
+                  Icons.history_rounded,
+                  color: Color(0xFF145C43),
+                ),
                 tooltip: isAr
                     ? 'سجل الفحوصات السابقة'
                     : 'Past Diagnosis History',
                 onPressed: () =>
                     _showDiagnosisHistoryBottomSheet(context, isAr),
               ),
-            const SizedBox(width: 8),
+              const SizedBox(width: 8),
+            ],
           ],
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!_showDiagnosisTools &&
-                  _image == null &&
-                  _diseaseResult == null)
-                Card(
-                  margin: const EdgeInsets.only(top: 36, bottom: 24),
-                  elevation: 0,
-                  color: _panel,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    side: BorderSide(color: _sage.withValues(alpha: .35)),
+              // 1. بطاقة مزامنة التشخيص
+              _buildSyncBanner(isAr),
+              const SizedBox(height: 18),
+
+              // 2. اختيار المحصول
+              Row(
+                children: [
+                  const Icon(
+                    Icons.eco_rounded,
+                    color: Color(0xFF19764F),
+                    size: 18,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 32, 20, 28),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 82,
-                          height: 82,
-                          decoration: BoxDecoration(
-                            color: _sage.withValues(alpha: .16),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: _sage, width: 2),
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt_rounded,
-                            size: 40,
-                            color: _mint,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          isAr
-                              ? 'شخّص نبتتك بسهولة'
-                              : 'Diagnose your plant easily',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: _mint,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          isAr
-                              ? 'التقط صورة لورقة النبات واحصل على تشخيص فوري'
-                              : 'Take a photo of a leaf and get an instant diagnosis',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: _sage,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              setState(() => _showDiagnosisTools = true);
-                            },
-                            icon: const Icon(Icons.camera_alt_rounded),
-                            label: Text(
-                              isAr
-                                  ? 'صور نبتتك وابدأ التشخيص'
-                                  : 'Take a photo and start',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: _sage,
-                              foregroundColor: _charcoal,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                  const SizedBox(width: 6),
+                  Text(
+                    isAr ? 'اختر المحصول' : 'Choose crop',
+                    style: const TextStyle(
+                      color: Color(0xFF173D32),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _buildCropSelector(isAr),
+              const SizedBox(height: 18),
+
+              // 3. منطقة تصوير النبات
+              _buildScanAreaCard(isAr),
+              const SizedBox(height: 18),
+
+              // 4. ملاحظاتك (اختياري)
+              _buildNotesSection(isAr),
+              const SizedBox(height: 18),
+
+              // 5. زر التشخيص
+              _buildDiagnosisButton(isAr),
+              const SizedBox(height: 16),
+
+              // رسائل الحالة والتحميل
+              if (_statusMessage != null)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color:
+                        _statusMessage!.startsWith('فشل') ||
+                            _statusMessage!.startsWith('Failed')
+                        ? Colors.red.shade50
+                        : Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color:
+                          _statusMessage!.startsWith('فشل') ||
+                              _statusMessage!.startsWith('Failed')
+                          ? Colors.red.shade200
+                          : Colors.orange.shade200,
+                    ),
+                  ),
+                  child: Text(
+                    _statusMessage!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color:
+                          _statusMessage!.startsWith('فشل') ||
+                              _statusMessage!.startsWith('Failed')
+                          ? Colors.red.shade800
+                          : Colors.orange.shade900,
                     ),
                   ),
                 ),
-              if (_showDiagnosisTools ||
-                  _image != null ||
-                  _diseaseResult != null) ...[
-                Card(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  elevation: 0,
-                  color: _panel,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: _sage.withValues(alpha: .2)),
+
+              // 4. بطاقة نتائج التشخيص المتكاملة
+              if (_diseaseResult != null) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _panel,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _sage.withValues(alpha: .25)),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE7F0E7),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.phone_android_rounded,
-                                color: TerraTheme.forest,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  isAr
-                                      ? 'يعمل تشخيص الصورة على الجهاز. مزامنة سجل التشخيص تحتاج إلى اتصال وصلاحية.'
-                                      : 'Image diagnosis runs on this device. Syncing history requires connection and permission.',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            isAr ? 'اختر المحصول' : 'Choose crop',
-                            style: const TextStyle(
-                              color: _mint,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          height: 92,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: _cropOptions.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(width: 10),
-                            itemBuilder: (context, index) {
-                              final crop = _cropOptions[index];
-                              final active = crop == _selectedCropType;
-                              final colorScheme = Theme.of(context).colorScheme;
-                              final inactiveIconColor =
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? colorScheme.primary
-                                  : _sage;
-                              final label = crop == 'Auto'
-                                  ? (isAr ? 'الكل' : 'Auto')
-                                  : (isAr
-                                        ? _cropTranslations[crop] ?? crop
-                                        : crop);
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () =>
-                                    setState(() => _selectedCropType = crop),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  width: 78,
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: active ? _sage : colorScheme.surface,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: active
-                                          ? _sage
-                                          : colorScheme.outlineVariant,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      _CropIcon(
-                                        crop: crop,
-                                        color: active
-                                            ? const Color(0xFFD8F3DE)
-                                            : inactiveIconColor,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: active
-                                              ? Colors.white
-                                              : colorScheme.onSurface,
-                                          fontSize: 11,
-                                          fontWeight: active
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                // مربع الصورة وأدوات الالتقاط
-                Card(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: Colors.grey.shade300),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
+                  child: Row(
                     children: [
-                      _image == null
-                          ? Container(
-                              height: 220,
-                              width: double.infinity,
-                              color: _charcoal,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Container(
-                                    width: 154,
-                                    height: 154,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: _sage,
-                                        width: 2,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: _sage.withValues(alpha: .12),
-                                          blurRadius: 24,
-                                          spreadRadius: 4,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.center_focus_weak_rounded,
-                                        size: 38,
-                                        color: _mint,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        isAr
-                                            ? 'ضع الورقة داخل الإطار'
-                                            : 'Place the leaf inside the frame',
-                                        style: const TextStyle(
-                                          color: _mint,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            )
-                          : Stack(
-                              alignment: Alignment.topRight,
-                              children: [
-                                Image.file(
-                                  _image!,
-                                  height: 230,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: CircleAvatar(
-                                    backgroundColor: Colors.black54,
-                                    child: IconButton(
-                                      icon: const Icon(
-                                        Icons.close,
-                                        color: _panel,
-                                        size: 18,
-                                      ),
-                                      onPressed: () {
-                                        setState(() {
-                                          _image = null;
-                                          _diseaseResult = null;
-                                          _confidence = null;
-                                          _statusMessage = null;
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 8,
-                          horizontal: 12,
-                        ),
-                        color: Colors.white,
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                foregroundColor: _mint,
-                                side: BorderSide(
-                                  color: _sage.withValues(alpha: .5),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: _isClassifying
-                                  ? null
-                                  : () => _pickImage(ImageSource.camera),
-                              icon: const Icon(Icons.camera_alt, size: 18),
-                              label: Text(isAr ? 'كاميرا' : 'Camera'),
-                            ),
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                foregroundColor: _mint,
-                                side: BorderSide(
-                                  color: _sage.withValues(alpha: .5),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: _isClassifying
-                                  ? null
-                                  : () => _pickImage(ImageSource.gallery),
-                              icon: const Icon(Icons.photo_library, size: 18),
-                              label: Text(isAr ? 'معرض الصور' : 'Gallery'),
-                            ),
-                          ],
+                      const Icon(
+                        Icons.offline_bolt_rounded,
+                        color: TerraTheme.forest,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isAr
+                              ? 'نتيجة النموذج محلية واستدلالية؛ راجع مختصًا قبل اتخاذ قرار علاجي.'
+                              : 'This is a local model estimate. Consult an agronomist before treatment decisions.',
+                          style: const TextStyle(fontSize: 12, height: 1.4),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-
-                // ملاحظة المزارع التفاعلية والذكية
-                Card(
-                  margin: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  elevation: 0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isAr ? 'ملاحظتك (اختياري)' : 'Your note (optional)',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _notesController,
-                          maxLines: 2,
-                          minLines: 1,
-                          decoration: InputDecoration(
-                            hintText: isAr
-                                ? 'اكتب ملاحظتك هنا...'
-                                : 'Write your note here...',
-                            hintStyle: TextStyle(color: Colors.grey.shade500),
-                            filled: true,
-                            fillColor: const Color(0xFFF9FBF9),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide.none,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide.none,
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF2E7D32),
-                              ),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-
-                // زر بدء الفحص
-                Container(
-                  height: 50,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [_sage, _sage],
-                      begin: AlignmentDirectional.centerStart,
-                      end: AlignmentDirectional.centerEnd,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: ElevatedButton.icon(
-                    onPressed: (_isClassifying || _image == null)
-                        ? null
-                        : _classifyAndDiagnose,
-                    icon: _isClassifying
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.document_scanner_rounded,
-                            color: Colors.white,
-                          ),
-                    label: Text(
-                      _isClassifying
-                          ? (isAr ? 'جاري الفحص...' : 'Scanning...')
-                          : (isAr
-                                ? 'تشخيص / رعاية ذكية'
-                                : 'Smart Diagnosis / Care'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      shadowColor: Colors.transparent,
-                      minimumSize: const Size.fromHeight(50),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // رسائل الحالة والتحميل
-                if (_statusMessage != null)
+                if (isLowConfidence)
                   Container(
                     padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color:
-                          _statusMessage!.startsWith('فشل') ||
-                              _statusMessage!.startsWith('Failed')
-                          ? Colors.red.shade50
-                          : Colors.orange.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color:
-                            _statusMessage!.startsWith('فشل') ||
-                                _statusMessage!.startsWith('Failed')
-                            ? Colors.red.shade200
-                            : Colors.orange.shade200,
-                      ),
-                    ),
-                    child: Text(
-                      _statusMessage!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color:
-                            _statusMessage!.startsWith('فشل') ||
-                                _statusMessage!.startsWith('Failed')
-                            ? Colors.red.shade800
-                            : Colors.orange.shade900,
-                      ),
-                    ),
-                  ),
-
-                // 4. بطاقة نتائج التشخيص المتكاملة
-                if (_diseaseResult != null) ...[
-                  Container(
                     margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: _panel,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: _sage.withValues(alpha: .25)),
+                      color: Colors.amber.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.amber.shade400),
                     ),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.offline_bolt_rounded,
-                          color: TerraTheme.forest,
+                        Icon(
+                          Icons.info_outline,
+                          color: Colors.amber.shade800,
+                          size: 22,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            isAr
-                                ? 'نتيجة النموذج محلية واستدلالية؛ راجع مختصًا قبل اتخاذ قرار علاجي.'
-                                : 'This is a local model estimate. Consult an agronomist before treatment decisions.',
-                            style: const TextStyle(fontSize: 12, height: 1.4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr
+                                    ? 'تنبيه: درجة مطابقة النموذج منخفضة (${(_confidence! * 100).toStringAsFixed(1)}%)'
+                                    : 'Notice: Low model score (${(_confidence! * 100).toStringAsFixed(1)}%)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.amber.shade900,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isAr
+                                    ? 'النموذج مدرب أساساً على أوراق النبات المقربة. تم الاستناد لملاحظاتك لإعطاء أفضل توصية سمادية.'
+                                    : 'The vision model is trained on close leaf images. Symptoms notes were used to provide optimal nutrition advice.',
+                                style: TextStyle(
+                                  color: Colors.amber.shade900,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (isLowConfidence)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.amber.shade400),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            color: Colors.amber.shade800,
-                            size: 22,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isAr
-                                      ? 'تنبيه: درجة مطابقة النموذج منخفضة (${(_confidence! * 100).toStringAsFixed(1)}%)'
-                                      : 'Notice: Low model score (${(_confidence! * 100).toStringAsFixed(1)}%)',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.amber.shade900,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isAr
-                                      ? 'النموذج مدرب أساساً على أوراق النبات المقربة. تم الاستناد لملاحظاتك لإعطاء أفضل توصية سمادية.'
-                                      : 'The vision model is trained on close leaf images. Symptoms notes were used to provide optimal nutrition advice.',
-                                  style: TextStyle(
-                                    color: Colors.amber.shade900,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
 
-                  Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 0,
-                    child: Padding(
-                      padding: const EdgeInsets.all(18.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
+                Card(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _diseaseResult!['display_name'] ??
+                                    (isAr ? 'تشخيص نباتي' : 'Diagnosis Result'),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF2E7D32),
+                                ),
+                              ),
+                            ),
+                            if (_confidence != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isLowConfidence
+                                      ? Colors.orange.shade100
+                                      : const Color(0xFFE8F5E9),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                                 child: Text(
-                                  _diseaseResult!['display_name'] ??
-                                      (isAr
-                                          ? 'تشخيص نباتي'
-                                          : 'Diagnosis Result'),
-                                  style: const TextStyle(
-                                    fontSize: 18,
+                                  '${isAr ? 'درجة النموذج' : 'Model score'}: ${(_confidence! * 100).toStringAsFixed(1)}%',
+                                  style: TextStyle(
+                                    fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF2E7D32),
-                                  ),
-                                ),
-                              ),
-                              if (_confidence != null)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
                                     color: isLowConfidence
-                                        ? Colors.orange.shade100
-                                        : const Color(0xFFE8F5E9),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    '${isAr ? 'درجة النموذج' : 'Model score'}: ${(_confidence! * 100).toStringAsFixed(1)}%',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: isLowConfidence
-                                          ? Colors.orange.shade900
-                                          : const Color(0xFF2E7D32),
-                                    ),
+                                        ? Colors.orange.shade900
+                                        : const Color(0xFF2E7D32),
                                   ),
                                 ),
-                            ],
-                          ),
-                          const Divider(height: 24),
-
-                          Text(
-                            isAr
-                                ? '📖 الوصف والأعراض:'
-                                : '📖 Disease Overview & Symptoms:',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: Colors.blueGrey,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _diseaseResult!['description'] ??
-                                (isAr
-                                    ? 'لا يوجد وصف متاح.'
-                                    : 'No description available.'),
-                            style: const TextStyle(fontSize: 13, height: 1.4),
-                          ),
-                          const SizedBox(height: 16),
-
-                          if (_symptomAnalysisNote != null) ...[
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF0F7FF),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: const Color(0xFF90CAF9),
-                                  width: 1.2,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.blue.withValues(alpha: 0.06),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(6),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF1976D2),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: const Icon(
-                                          Icons.psychology_rounded,
-                                          color: Colors.white,
-                                          size: 18,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          isAr
-                                              ? 'تحليل ذكي لملاحظة المزارع'
-                                              : 'AI Agronomist Note Insight',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: Color(0xFF0D47A1),
-                                          ),
-                                        ),
-                                      ),
-                                      if (_symptomCategoryTitle != null)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFE3F2FD),
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            border: Border.all(
-                                              color: const Color(0xFF90CAF9),
-                                            ),
-                                          ),
-                                          child: Text(
-                                            _symptomCategoryTitle!,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFF1565C0),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  const Divider(
-                                    height: 18,
-                                    color: Color(0xFFBBDEFB),
-                                  ),
-                                  Text(
-                                    _symptomAnalysisNote!,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Color(0xFF1A237E),
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                  if (_symptomGuidance != null &&
-                                      _symptomGuidance!.isNotEmpty) ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: const Color(0xFFBBDEFB),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            '💡',
-                                            style: TextStyle(fontSize: 14),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              _symptomGuidance!,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: Colors.blueGrey.shade800,
-                                                height: 1.4,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
                           ],
+                        ),
+                        const Divider(height: 24),
 
+                        Text(
+                          isAr
+                              ? '📖 الوصف والأعراض:'
+                              : '📖 Disease Overview & Symptoms:',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: Colors.blueGrey,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _diseaseResult!['description'] ??
+                              (isAr
+                                  ? 'لا يوجد وصف متاح.'
+                                  : 'No description available.'),
+                          style: const TextStyle(fontSize: 13, height: 1.4),
+                        ),
+                        const SizedBox(height: 16),
+
+                        if (_symptomAnalysisNote != null) ...[
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.green.shade50,
-                                  Colors.teal.shade50,
-                                ],
+                              color: const Color(0xFFF0F7FF),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFF90CAF9),
+                                width: 1.2,
                               ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.green.shade300),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.blue.withValues(alpha: 0.06),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(
-                                      Icons.eco,
-                                      color: Color(0xFF2E7D32),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isAr
-                                          ? '🌱 السماد والتغذية الموصى بها:'
-                                          : '🌱 Recommended Fertilizer & Nutrition:',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        color: Color(0xFF2E7D32),
+                                    Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF1976D2),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Icon(
+                                        Icons.psychology_rounded,
+                                        color: Colors.white,
+                                        size: 18,
                                       ),
                                     ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        isAr
+                                            ? 'تحليل ذكي لملاحظة المزارع'
+                                            : 'AI Agronomist Note Insight',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                          color: Color(0xFF0D47A1),
+                                        ),
+                                      ),
+                                    ),
+                                    if (_symptomCategoryTitle != null)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFE3F2FD),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFF90CAF9),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _symptomCategoryTitle!,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF1565C0),
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
+                                const Divider(
+                                  height: 18,
+                                  color: Color(0xFFBBDEFB),
+                                ),
                                 Text(
-                                  _customFertilizerAdvice ??
-                                      (_diseaseResult!['fertilizer'] ??
-                                          (isAr
-                                              ? 'سماد متوازن NPK 20-20-20 لدعم حيوية النبات.'
-                                              : 'Balanced NPK 20-20-20 to support vigor.')),
-                                  style: TextStyle(
+                                  _symptomAnalysisNote!,
+                                  style: const TextStyle(
                                     fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.green.shade900,
-                                    height: 1.4,
+                                    color: Color(0xFF1A237E),
+                                    height: 1.45,
                                   ),
                                 ),
+                                if (_symptomGuidance != null &&
+                                    _symptomGuidance!.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: const Color(0xFFBBDEFB),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          '💡',
+                                          style: TextStyle(fontSize: 14),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            _symptomGuidance!,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.blueGrey.shade800,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
                           const SizedBox(height: 16),
-
-                          Text(
-                            isAr
-                                ? '🛡️ الإجراءات العلاجية والمكافحة:'
-                                : '🛡️ Actionable Treatment & Care:',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: Colors.blueGrey,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _formatTreatments(
-                              _diseaseResult!['treatments'],
-                              isAr,
-                            ),
-                            style: const TextStyle(fontSize: 13, height: 1.5),
-                          ),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-              ],
-              const SizedBox(height: 8),
-              if (!_showDiagnosisTools &&
-                  _image == null &&
-                  _diseaseResult == null) ...[
-                Card(
-                  elevation: 0,
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: Colors.grey.shade200),
-                  ),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFFE8F5E9),
-                      child: Icon(
-                        Icons.wb_sunny_rounded,
-                        color: Color(0xFF2E7D32),
-                      ),
-                    ),
-                    title: Text(
-                      isAr ? 'الطقس والمناخ' : 'Weather & Climate',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text(
-                      isAr
-                          ? 'تابع حالة الطقس لمزرعتك'
-                          : 'Track weather for your farm',
-                    ),
-                    trailing: const Icon(Icons.chevron_left_rounded),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            WeatherClimateHomeScreen(isArabic: isAr),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 50,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CreateFarmScreen(),
+
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.green.shade50,
+                                Colors.teal.shade50,
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.green.shade300),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.eco,
+                                    color: Color(0xFF2E7D32),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isAr
+                                        ? '🌱 السماد والتغذية الموصى بها:'
+                                        : '🌱 Recommended Fertilizer & Nutrition:',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: Color(0xFF2E7D32),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _customFertilizerAdvice ??
+                                    (_diseaseResult!['fertilizer'] ??
+                                        (isAr
+                                            ? 'سماد متوازن NPK 20-20-20 لدعم حيوية النبات.'
+                                            : 'Balanced NPK 20-20-20 to support vigor.')),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.green.shade900,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.add_business_rounded),
-                    label: Text(
-                      isAr ? 'إنشاء مزرعة' : 'Create a farm',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF2E7D32),
-                      side: const BorderSide(color: Color(0xFF2E7D32)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                        const SizedBox(height: 16),
+
+                        Text(
+                          isAr
+                              ? '🛡️ الإجراءات العلاجية والمكافحة:'
+                              : '🛡️ Actionable Treatment & Care:',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: Colors.blueGrey,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _formatTreatments(
+                            _diseaseResult!['treatments'],
+                            isAr,
+                          ),
+                          style: const TextStyle(fontSize: 13, height: 1.5),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+                const SizedBox(height: 20),
               ],
             ],
           ),
@@ -3740,29 +3344,959 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       ),
     );
   }
-}
 
-class _CropIcon extends StatelessWidget {
-  final String crop;
-  final Color color;
+  // ---------------------------------------------------------------------------
+  // Redesigned Plant Doctor Sections
+  // ---------------------------------------------------------------------------
 
-  const _CropIcon({required this.crop, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    if (crop == 'Auto') {
-      return Icon(Icons.auto_awesome_rounded, color: color, size: 30);
-    }
-
-    return Semantics(
-      label: crop,
-      image: true,
-      child: SvgPicture.asset(
-        'assets/images/crops/${crop.toLowerCase()}.svg',
-        width: 30,
-        height: 30,
-        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+  Widget _buildSyncBanner(bool isAr) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFE8F4E9),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: CustomPaint(painter: _SyncBannerLeavesPainter()),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isAr
+                              ? 'يعمل تشخيص الصورة على الجهاز.'
+                              : 'Image diagnosis runs on device.',
+                          style: const TextStyle(
+                            color: Color(0xFF173D32),
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          isAr
+                              ? 'مزامنة سجل التشخيص تحتاج إلى اتصال وصلاحية.'
+                              : 'Syncing history requires connection and permission.',
+                          style: const TextStyle(
+                            color: Color(0xFF5F7B70),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      const Icon(
+                        Icons.phone_android_rounded,
+                        color: Color(0xFF145C43),
+                        size: 38,
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 2,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.check_circle_rounded,
+                            color: Color(0xFF19764F),
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _buildCropSelector(bool isAr) {
+    return SizedBox(
+      height: 108,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: _cropOptions.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final crop = _cropOptions[index];
+          final active = crop == _selectedCropType;
+          final label = crop == 'Auto'
+              ? (isAr ? 'الكل' : 'Auto')
+              : (isAr ? _cropTranslations[crop] ?? crop : crop);
+
+          return InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => setState(() => _selectedCropType = crop),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 78,
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              decoration: BoxDecoration(
+                color: active ? const Color(0xFF145C43) : Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: active
+                      ? const Color(0xFF145C43)
+                      : const Color(0xFFE3EDE5),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  if (active)
+                    BoxShadow(
+                      color: const Color(0xFF145C43).withOpacity(0.28),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  else
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.02),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _buildCropIllustration(crop, active),
+                  const SizedBox(height: 8),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: active ? Colors.white : const Color(0xFF173D32),
+                      fontSize: 12.5,
+                      fontWeight: active ? FontWeight.w800 : FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCropIllustration(String crop, bool isSelected) {
+    switch (crop) {
+      case 'Auto':
+        return Icon(
+          Icons.auto_awesome_rounded,
+          color: isSelected ? Colors.white : const Color(0xFF145C43),
+          size: 30,
+        );
+      case 'Citrus':
+        return _CitrusIllustration(isSelected: isSelected);
+      case 'Olive':
+        return _OliveIllustration(isSelected: isSelected);
+      case 'Potato':
+        return _PotatoIllustration(isSelected: isSelected);
+      case 'Tomato':
+        return Semantics(
+          label: crop,
+          image: true,
+          child: SvgPicture.asset(
+            'assets/images/crops/tomato.svg',
+            width: 30,
+            height: 30,
+            colorFilter: isSelected
+                ? const ColorFilter.mode(Colors.white, BlendMode.srcIn)
+                : null,
+          ),
+        );
+      case 'Wheat':
+        return Semantics(
+          label: crop,
+          image: true,
+          child: SvgPicture.asset(
+            'assets/images/crops/wheat.svg',
+            width: 30,
+            height: 30,
+            colorFilter: isSelected
+                ? const ColorFilter.mode(Colors.white, BlendMode.srcIn)
+                : null,
+          ),
+        );
+      default:
+        return Icon(
+          Icons.eco_rounded,
+          color: isSelected ? Colors.white : const Color(0xFF145C43),
+          size: 30,
+        );
+    }
+  }
+
+  Widget _buildScanAreaCard(bool isAr) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFE8ECE9), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF145C43).withOpacity(0.06),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: CustomPaint(painter: _ScanCardLeavesPainter()),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+              child: Column(
+                children: [
+                  _image == null
+                      ? Container(
+                          width: 190,
+                          height: 190,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFFF7FAF8).withOpacity(0.85),
+                            border: Border.all(
+                              color: const Color(0xFF19764F).withOpacity(0.35),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.crop_free_rounded,
+                                size: 44,
+                                color: Color(0xFF145C43),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                isAr
+                                    ? 'ضع الورقة داخل الإطار'
+                                    : 'Place leaf inside frame',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFF173D32),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Stack(
+                          alignment: Alignment.topRight,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Image.file(
+                                _image!,
+                                height: 220,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Material(
+                                color: Colors.black54,
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _image = null;
+                                      _diseaseResult = null;
+                                      _confidence = null;
+                                      _statusMessage = null;
+                                    });
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            onTap: _isClassifying
+                                ? null
+                                : () => _pickImage(ImageSource.camera),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFCBE3D3),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.camera_alt_rounded,
+                                    color: Color(0xFF145C43),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    isAr ? 'كاميرا' : 'Camera',
+                                    style: const TextStyle(
+                                      color: Color(0xFF145C43),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            onTap: _isClassifying
+                                ? null
+                                : () => _pickImage(ImageSource.gallery),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFCBE3D3),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.photo_library_outlined,
+                                    color: Color(0xFF145C43),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    isAr ? 'معرض الصور' : 'Gallery',
+                                    style: const TextStyle(
+                                      color: Color(0xFF145C43),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotesSection(bool isAr) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          isAr ? 'ملاحظاتك (اختياري)' : 'Your notes (optional)',
+          style: const TextStyle(
+            color: Color(0xFF173D32),
+            fontWeight: FontWeight.w800,
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFEDF5EF),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(
+            children: [
+              const Icon(Icons.eco_rounded, color: Color(0xFF9EC0AC), size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _notesController,
+                  maxLines: 2,
+                  minLines: 1,
+                  style: const TextStyle(
+                    color: Color(0xFF173D32),
+                    fontSize: 13.5,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: isAr
+                        ? 'اكتب ملاحظاتك هنا...'
+                        : 'Write your notes here...',
+                    hintStyle: const TextStyle(
+                      color: Color(0xFF8BA296),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDiagnosisButton(bool isAr) {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF145C43), Color(0xFF19764F)],
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF145C43).withOpacity(0.32),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _isClassifying
+                ? null
+                : () {
+                    if (_image == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            isAr
+                                ? 'يرجى التقاط صورة أو اختيارها من المعرض أولاً'
+                                : 'Please capture or pick an image first',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    _classifyAndDiagnose();
+                  },
+            borderRadius: BorderRadius.circular(20),
+            child: Center(
+              child: _isClassifying
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          isAr ? 'جاري الفحص...' : 'Diagnosing...',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.document_scanner_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          isAr
+                              ? 'تشخيص / رعاية ذكية'
+                              : 'Smart Diagnosis / Care',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Botanical Crop Illustrations & Decorative Painters for Plant Doctor
+// ---------------------------------------------------------------------------
+
+class _CitrusIllustration extends StatelessWidget {
+  final bool isSelected;
+  const _CitrusIllustration({required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: CustomPaint(painter: _CitrusPainter(isSelected: isSelected)),
+    );
+  }
+}
+
+class _CitrusPainter extends CustomPainter {
+  final bool isSelected;
+  _CitrusPainter({required this.isSelected});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final orange1 = Paint()
+      ..color = isSelected
+          ? Colors.white.withOpacity(0.85)
+          : const Color(0xFFFFA000)
+      ..style = PaintingStyle.fill;
+    final orange2 = Paint()
+      ..color = isSelected ? Colors.white : const Color(0xFFFF8F00)
+      ..style = PaintingStyle.fill;
+    final leafPaint = Paint()
+      ..color = isSelected ? const Color(0xFFC8E6C9) : const Color(0xFF43A047)
+      ..style = PaintingStyle.fill;
+
+    canvas.drawCircle(
+      Offset(size.width * 0.35, size.height * 0.60),
+      12,
+      orange1,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.65, size.height * 0.54),
+      13.5,
+      orange2,
+    );
+
+    final leafPath = Path()
+      ..moveTo(size.width * 0.60, size.height * 0.35)
+      ..quadraticBezierTo(
+        size.width * 0.75,
+        size.height * 0.15,
+        size.width * 0.90,
+        size.height * 0.22,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.75,
+        size.height * 0.38,
+        size.width * 0.60,
+        size.height * 0.35,
+      )
+      ..close();
+    canvas.drawPath(leafPath, leafPaint);
+
+    final stemPaint = Paint()
+      ..color = isSelected ? Colors.white70 : const Color(0xFF2E7D32)
+      ..strokeWidth = 1.8
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(
+      Offset(size.width * 0.55, size.height * 0.40),
+      Offset(size.width * 0.62, size.height * 0.32),
+      stemPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _OliveIllustration extends StatelessWidget {
+  final bool isSelected;
+  const _OliveIllustration({required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: CustomPaint(painter: _OlivePainter(isSelected: isSelected)),
+    );
+  }
+}
+
+class _OlivePainter extends CustomPainter {
+  final bool isSelected;
+  _OlivePainter({required this.isSelected});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stemPaint = Paint()
+      ..color = isSelected ? Colors.white70 : const Color(0xFF5D4037)
+      ..strokeWidth = 1.8
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final leafPaint = Paint()
+      ..color = isSelected ? const Color(0xFFD0EBD2) : const Color(0xFF689F38)
+      ..style = PaintingStyle.fill;
+
+    final olivePaint = Paint()
+      ..color = isSelected ? Colors.white : const Color(0xFF33691E)
+      ..style = PaintingStyle.fill;
+
+    final stemPath = Path()
+      ..moveTo(size.width * 0.20, size.height * 0.85)
+      ..quadraticBezierTo(
+        size.width * 0.50,
+        size.height * 0.50,
+        size.width * 0.80,
+        size.height * 0.18,
+      );
+    canvas.drawPath(stemPath, stemPaint);
+
+    void drawLeaf(double x, double y, double rot) {
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(rot);
+      final p = Path()
+        ..moveTo(0, -9)
+        ..quadraticBezierTo(4, 0, 0, 9)
+        ..quadraticBezierTo(-4, 0, 0, -9)
+        ..close();
+      canvas.drawPath(p, leafPaint);
+      canvas.restore();
+    }
+
+    drawLeaf(size.width * 0.35, size.height * 0.65, -0.8);
+    drawLeaf(size.width * 0.50, size.height * 0.45, 0.9);
+    drawLeaf(size.width * 0.65, size.height * 0.32, -0.7);
+    drawLeaf(size.width * 0.80, size.height * 0.18, 0.6);
+
+    canvas.save();
+    canvas.translate(size.width * 0.45, size.height * 0.68);
+    canvas.rotate(0.3);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 8.5, height: 12),
+      olivePaint,
+    );
+    canvas.restore();
+
+    canvas.save();
+    canvas.translate(size.width * 0.62, size.height * 0.50);
+    canvas.rotate(-0.4);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 8.5, height: 12),
+      olivePaint,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _PotatoIllustration extends StatelessWidget {
+  final bool isSelected;
+  const _PotatoIllustration({required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: CustomPaint(painter: _PotatoPainter(isSelected: isSelected)),
+    );
+  }
+}
+
+class _PotatoPainter extends CustomPainter {
+  final bool isSelected;
+  _PotatoPainter({required this.isSelected});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final potato1 = Paint()
+      ..color = isSelected ? Colors.white70 : const Color(0xFFD7A757)
+      ..style = PaintingStyle.fill;
+    final potato2 = Paint()
+      ..color = isSelected ? Colors.white : const Color(0xFFC69241)
+      ..style = PaintingStyle.fill;
+    final sproutPaint = Paint()
+      ..color = isSelected ? const Color(0xFFC8E6C9) : const Color(0xFF689F38)
+      ..style = PaintingStyle.fill;
+
+    canvas.save();
+    canvas.translate(size.width * 0.34, size.height * 0.62);
+    canvas.rotate(-0.25);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 18, height: 14),
+      potato1,
+    );
+    canvas.restore();
+
+    canvas.save();
+    canvas.translate(size.width * 0.60, size.height * 0.54);
+    canvas.rotate(0.2);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 22, height: 16),
+      potato2,
+    );
+    canvas.restore();
+
+    final sprout = Path()
+      ..moveTo(size.width * 0.68, size.height * 0.44)
+      ..quadraticBezierTo(
+        size.width * 0.80,
+        size.height * 0.26,
+        size.width * 0.85,
+        size.height * 0.32,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.74,
+        size.height * 0.46,
+        size.width * 0.68,
+        size.height * 0.44,
+      )
+      ..close();
+    canvas.drawPath(sprout, sproutPaint);
+
+    final dotPaint = Paint()
+      ..color = isSelected ? Colors.white60 : const Color(0xFFB07F33)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(
+      Offset(size.width * 0.55, size.height * 0.52),
+      1.2,
+      dotPaint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.65, size.height * 0.58),
+      1.2,
+      dotPaint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.32, size.height * 0.64),
+      1.0,
+      dotPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ScanCardLeavesPainter extends CustomPainter {
+  const _ScanCardLeavesPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Left edge leaf branch
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.08, size.height * 0.42),
+      radiusX: 10,
+      radiusY: 22,
+      rotation: 0.6,
+      color: const Color(0xFF5A9F6A).withOpacity(0.40),
+    );
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.05, size.height * 0.54),
+      radiusX: 9,
+      radiusY: 18,
+      rotation: 1.1,
+      color: const Color(0xFF78B887).withOpacity(0.35),
+    );
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.12, size.height * 0.50),
+      radiusX: 8,
+      radiusY: 16,
+      rotation: 0.3,
+      color: const Color(0xFF9FD4AB).withOpacity(0.30),
+    );
+
+    // Right edge leaf branch
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.90, size.height * 0.44),
+      radiusX: 10,
+      radiusY: 22,
+      rotation: -0.65,
+      color: const Color(0xFF5A9F6A).withOpacity(0.40),
+    );
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.94, size.height * 0.56),
+      radiusX: 9,
+      radiusY: 18,
+      rotation: -1.1,
+      color: const Color(0xFF78B887).withOpacity(0.35),
+    );
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.86, size.height * 0.51),
+      radiusX: 8,
+      radiusY: 16,
+      rotation: -0.3,
+      color: const Color(0xFF9FD4AB).withOpacity(0.30),
+    );
+
+    // Floating leaf near bottom right
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.82, size.height * 0.68),
+      radiusX: 6,
+      radiusY: 13,
+      rotation: 0.8,
+      color: const Color(0xFF78B887).withOpacity(0.25),
+    );
+  }
+
+  void _drawLeaf(
+    Canvas canvas,
+    Offset center, {
+    required double radiusX,
+    required double radiusY,
+    required double rotation,
+    required Color color,
+  }) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(rotation);
+
+    final path = Path()
+      ..moveTo(0, -radiusY)
+      ..quadraticBezierTo(radiusX, 0, 0, radiusY)
+      ..quadraticBezierTo(-radiusX, 0, 0, -radiusY)
+      ..close();
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    canvas.drawPath(path, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _SyncBannerLeavesPainter extends CustomPainter {
+  const _SyncBannerLeavesPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.08, size.height * 0.45),
+      radiusX: 7,
+      radiusY: 16,
+      rotation: 0.5,
+      color: const Color(0xFF5A9F6A).withOpacity(0.35),
+    );
+    _drawLeaf(
+      canvas,
+      Offset(size.width * 0.14, size.height * 0.65),
+      radiusX: 6,
+      radiusY: 13,
+      rotation: 0.9,
+      color: const Color(0xFF78B887).withOpacity(0.30),
+    );
+  }
+
+  void _drawLeaf(
+    Canvas canvas,
+    Offset center, {
+    required double radiusX,
+    required double radiusY,
+    required double rotation,
+    required Color color,
+  }) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(rotation);
+
+    final path = Path()
+      ..moveTo(0, -radiusY)
+      ..quadraticBezierTo(radiusX, 0, 0, radiusY)
+      ..quadraticBezierTo(-radiusX, 0, 0, -radiusY)
+      ..close();
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    canvas.drawPath(path, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

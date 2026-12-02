@@ -82,7 +82,7 @@ class _AuthLoadingScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Image(
-              image: AssetImage('assets/images/logo.jpg'),
+              image: AssetImage('assets/images/logo.png'),
               width: 72,
               height: 72,
             ),
@@ -164,12 +164,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             body: screens[_currentIndex.clamp(0, screens.length - 1)],
             bottomNavigationBar: Container(
               decoration: const BoxDecoration(
-                color: TerraTheme.paper,
-                border: Border(top: BorderSide(color: TerraTheme.line)),
+                color: Color(0xFFFFFFFF),
+                border: Border(top: BorderSide(color: Color(0xFFE8ECE9), width: 1)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x0A000000),
+                    blurRadius: 10,
+                    offset: Offset(0, -3),
+                  ),
+                ],
               ),
               child: SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -182,19 +189,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       _buildNavItem(
                         1,
                         Icons.agriculture_rounded,
-                        isArabic ? 'الإدارة' : 'Management',
+                        isArabic ? 'المحاصيل' : 'Crops',
                         isArabic,
                       ),
                       _buildNavItem(
                         2,
                         Icons.bar_chart_rounded,
-                        isArabic ? 'المالية' : 'Finance',
+                        isArabic ? 'التقارير' : 'Reports',
                         isArabic,
                       ),
                       _buildNavItem(
                         3,
                         Icons.wb_sunny_rounded,
-                        isArabic ? 'الطقس' : 'Weather',
+                        isArabic ? 'المناخ' : 'Climate',
                         isArabic,
                       ),
                     ],
@@ -268,34 +275,54 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       onTap: () => setState(() => _currentIndex = index),
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
+        duration: const Duration(milliseconds: 220),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        padding: isSelected
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 7)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFDCEBDE) : Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
+          color: isSelected ? const Color(0xFFE8F4E9) : Colors.transparent,
+          borderRadius: BorderRadius.circular(22),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isSelected ? TerraTheme.forest : const Color(0xFF91A09A),
-            ),
-            if (isSelected) ...[
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: TerraTheme.forest,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
+        child: isSelected
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 20,
+                    color: const Color(0xFF145C43),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Color(0xFF145C43),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 22,
+                    color: const Color(0xFF73887F),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Color(0xFF73887F),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ],
-        ),
       ),
     );
   }

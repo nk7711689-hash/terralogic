@@ -5,6 +5,7 @@ import 'package:terralogic/core/farm_session_service.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/features/weather_climate/data/weather_service.dart';
+import 'package:terralogic/features/weather_climate/data/weather_location.dart';
 import 'package:terralogic/features/weather_climate/data/market_service.dart';
 
 class WeatherClimateHomeScreen extends StatefulWidget {
@@ -31,22 +32,6 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
 
   List<Map<String, String>> _marketNews = [];
   bool _isMarketLoading = true;
-
-  final Map<String, ({String nameAr, String nameEn, double lat, double lon})>
-  _governorates = {
-    'Amman': (nameAr: 'عمان', nameEn: 'Amman', lat: 31.95, lon: 35.91),
-    'Irbid': (nameAr: 'إربد', nameEn: 'Irbid', lat: 32.55, lon: 35.85),
-    'Ajloun': (nameAr: 'عجلون', nameEn: 'Ajloun', lat: 32.33, lon: 35.75),
-    'Mafraq': (nameAr: 'المفرق', nameEn: 'Mafraq', lat: 32.34, lon: 36.21),
-    'Zarqa': (nameAr: 'الزرقاء', nameEn: 'Zarqa', lat: 32.07, lon: 36.08),
-    'Balqa': (nameAr: 'البلقاء', nameEn: 'Balqa', lat: 32.03, lon: 35.73),
-    'Madaba': (nameAr: 'مأدبا', nameEn: 'Madaba', lat: 31.72, lon: 35.79),
-    'Karak': (nameAr: 'الكرك', nameEn: 'Karak', lat: 31.18, lon: 35.70),
-    'Tafilah': (nameAr: 'الطفيلة', nameEn: 'Tafilah', lat: 30.84, lon: 35.61),
-    'Maan': (nameAr: 'معان', nameEn: 'Maan', lat: 30.19, lon: 36.22),
-    'Aqaba': (nameAr: 'العقبة', nameEn: 'Aqaba', lat: 29.53, lon: 35.01),
-    'Jerash': (nameAr: 'جرش', nameEn: 'Jerash', lat: 32.27, lon: 35.89),
-  };
 
   @override
   void initState() {
@@ -127,8 +112,8 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
         if (curTemp != null) {
           final farmCode = FarmSessionService.currentFarmCode;
           final cName = widget.isArabic
-              ? _governorates[selectedCityKey]!.nameAr
-              : _governorates[selectedCityKey]!.nameEn;
+              ? jordanWeatherLocations[selectedCityKey]!.nameAr
+              : jordanWeatherLocations[selectedCityKey]!.nameEn;
           if (farmCode.isNotEmpty) {
             FarmNotificationService.checkWeatherFrostRisk(
               curTemp,
@@ -149,8 +134,8 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
   Widget build(BuildContext context) {
     final isAr = widget.isArabic;
     String cityName = isAr
-        ? _governorates[selectedCityKey]!.nameAr
-        : _governorates[selectedCityKey]!.nameEn;
+        ? jordanWeatherLocations[selectedCityKey]!.nameAr
+        : jordanWeatherLocations[selectedCityKey]!.nameEn;
 
     String temp = weatherData != null
         ? "${weatherData!['main']['temp'].toStringAsFixed(1)}°"
@@ -204,7 +189,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                   color: Color(0xFF2E7D32),
                   size: 16,
                 ),
-                items: _governorates.entries.map((entry) {
+                items: jordanWeatherLocations.entries.map((entry) {
                   return DropdownMenuItem<String>(
                     value: entry.key,
                     child: Text(
@@ -221,8 +206,8 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                   if (newKey != null) {
                     setState(() {
                       selectedCityKey = newKey;
-                      currentLat = _governorates[newKey]!.lat;
-                      currentLon = _governorates[newKey]!.lon;
+                      currentLat = jordanWeatherLocations[newKey]!.latitude;
+                      currentLon = jordanWeatherLocations[newKey]!.longitude;
                     });
                     _loadWeatherData();
                   }

@@ -14,7 +14,6 @@ dependencies:
   # 🔥 مكتبات الفايربيس الأساسية وقاعدة البيانات
   firebase_core: ^3.1.0
   firebase_auth: ^5.1.0
-  firebase_storage: ^12.1.0
   cloud_firestore: ^5.0.1
   google_sign_in: ^7.2.0
   http: ^1.6.0
@@ -35,7 +34,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/logo.jpg
+    - assets/images/
     - assets/images/crops/
     - assets/plant_disease_model.tflite
     - assets/labels.txt
@@ -43,11 +42,11 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: assets/images/logo.jpg
+  image_path: assets/images/logo.png
   remove_alpha_ios: true
   min_sdk_android: 21
   web:
     generate: true
-    image_path: assets/images/logo.jpg
+    image_path: assets/images/logo.png
     background_color: "#FFFFFF"
     theme_color: "#2E7D32"
