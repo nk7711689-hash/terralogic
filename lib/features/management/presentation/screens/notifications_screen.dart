@@ -13,6 +13,7 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isAr = isArabic;
     final farmCode = FarmSessionService.currentFarmCode;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -26,7 +27,7 @@ class NotificationsScreen extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
           ),
           actions: [
-            if (farmCode.isNotEmpty)
+            if (farmCode.isNotEmpty && uid != null)
               TextButton.icon(
                 icon: const Icon(
                   Icons.done_all_rounded,
@@ -47,7 +48,7 @@ class NotificationsScreen extends StatelessWidget {
               ),
           ],
         ),
-        body: farmCode.isEmpty
+        body: farmCode.isEmpty || uid == null
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
@@ -78,10 +79,7 @@ class NotificationsScreen extends StatelessWidget {
                 stream: FirebaseFirestore.instance
                     .collection('notifications')
                     .where('farm_code', isEqualTo: farmCode)
-                    .where(
-                      'recipient_uid',
-                      isEqualTo: FirebaseAuth.instance.currentUser?.uid,
-                    )
+                    .where('recipient_uid', isEqualTo: uid)
                     .snapshots(),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {

@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'agricultural_weather_alerts.dart';
 import 'farm_session_service.dart';
+import '../features/weather_climate/data/irrigation_weather_service.dart';
 
 enum NotificationType {
   frostAlert,
@@ -26,6 +30,7 @@ class FarmNotificationService {
     Map<String, dynamic>? metadata,
     List<String>? recipientUids,
   }) async {
+    if (FirebaseAuth.instance.currentUser == null) return;
     final targetFarm = farmCode ?? FarmSessionService.currentFarmCode;
     if (targetFarm.isEmpty) return;
 
@@ -81,10 +86,11 @@ class FarmNotificationService {
     NotificationType type,
   ) async {
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUid == null) return [];
     final managerOnly =
         type == NotificationType.securityLogin ||
         type == NotificationType.memberJoined;
-    if (currentUid != null && !FarmSessionService.isManager && !managerOnly) {
+    if (!FarmSessionService.isManager && !managerOnly) {
       return [currentUid];
     }
 
@@ -103,6 +109,124 @@ class FarmNotificationService {
         .map((doc) => doc.data()['user_uid']?.toString() ?? '')
         .where((uid) => uid.isNotEmpty)
         .toList();
+  }
+
+  static Future<void> sendWeatherForecastAlerts({
+    required List<AgriculturalWeatherForecastDay> forecasts,
+    required String cityNameArabic,
+    required String cityNameEnglish,
+    String? farmCode,
+    DateTime? now,
+  }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final targetFarm = farmCode ?? FarmSessionService.currentFarmCode;
+    if (uid == null || targetFarm.isEmpty) return;
+
+    final currentTime = now ?? DateTime.now();
+    final alerts = AgriculturalWeatherAlertEngine.evaluate(
+      forecasts,
+      now: currentTime,
+    );
+    for (final alert in alerts) {
+      if (alert.managerOnly && !FarmSessionService.isManager) continue;
+      if (alert.category == AgriculturalAlertCategory.cold &&
+          FarmSessionService.currentFarmData.value != null &&
+          !FarmSessionService.notifyFrost.value) {
+        continue;
+      }
+
+      final template = AgriculturalWeatherAlertEngine.templateFor(
+        alert.category,
+        alert.forecast.date,
+      );
+      final dayKey =
+          '${alert.forecast.date.year.toString().padLeft(4, '0')}${alert.forecast.date.month.toString().padLeft(2, '0')}${alert.forecast.date.day.toString().padLeft(2, '0')}';
+      final recipients = await _recipientsFor(
+        targetFarm,
+        alert.managerOnly
+            ? NotificationType.securityLogin
+            : NotificationType.weatherAlert,
+      );
+      if (recipients.isEmpty) continue;
+
+      final type =
+          alert.category == AgriculturalAlertCategory.cold &&
+              alert.forecast.minimumTemperatureCelsius <= 2
+          ? NotificationType.frostAlert
+          : NotificationType.weatherAlert;
+      final typeStr = type == NotificationType.frostAlert ? 'frost' : 'weather';
+      for (final recipientUid in recipients.toSet()) {
+        final dedupeKey = base64Url
+            .encode(
+              utf8.encode(
+                '$recipientUid|$targetFarm|${alert.category.name}|$dayKey',
+              ),
+            )
+            .replaceAll('=', '');
+        final reference = _firestore
+            .collection('notifications')
+            .doc('weather_$dedupeKey');
+        await _firestore.runTransaction((transaction) async {
+          final existing = await transaction.get(reference);
+          if (existing.exists) return;
+          final message = AgriculturalWeatherAlertEngine.render(
+            template.messageArabic,
+            alert.forecast,
+            today: currentTime,
+            isArabic: true,
+          );
+          final messageEn = AgriculturalWeatherAlertEngine.render(
+            template.messageEnglish,
+            alert.forecast,
+            today: currentTime,
+            isArabic: false,
+          );
+          transaction.set(reference, {
+            'farm_code': targetFarm,
+            'recipient_uid': recipientUid,
+            'title_ar': template.titleArabic,
+            'title_en': template.titleEnglish,
+            'body_ar': cityNameArabic.isEmpty
+                ? message
+                : '$message في $cityNameArabic.',
+            'body_en': cityNameEnglish.isEmpty
+                ? messageEn
+                : '$messageEn in $cityNameEnglish.',
+            'type': typeStr,
+            'is_read': false,
+            'createdAt': FieldValue.serverTimestamp(),
+            'metadata': {
+              'alert_key': '${alert.category.name}_$dayKey',
+              'forecast_date': dayKey,
+              'days_ahead':
+                  DateTime(
+                        alert.forecast.date.year,
+                        alert.forecast.date.month,
+                        alert.forecast.date.day,
+                      )
+                      .difference(
+                        DateTime(
+                          currentTime.year,
+                          currentTime.month,
+                          currentTime.day,
+                        ),
+                      )
+                      .inDays,
+              'city_ar': cityNameArabic,
+              'city_en': cityNameEnglish,
+              'manager_only': alert.managerOnly,
+              'maximum_temperature_c': alert.forecast.maximumTemperatureCelsius,
+              'minimum_temperature_c': alert.forecast.minimumTemperatureCelsius,
+              'precipitation_mm': alert.forecast.precipitationMm,
+              'precipitation_probability':
+                  alert.forecast.precipitationProbabilityPercent,
+              'maximum_wind_kmh': alert.forecast.maximumWindSpeedKmh,
+              'pressure_hpa': alert.forecast.pressureHpa,
+            },
+          });
+        });
+      }
+    }
   }
 
   /// إرسال إشعار تسجيل دخول فوري للتدقيق الأمني
@@ -167,15 +291,13 @@ class FarmNotificationService {
 
   /// تيار عدد الإشعارات غير المقروءة لمزرعة معينة
   static Stream<int> getUnreadCountStream(String farmCode) {
-    if (farmCode.isEmpty) return Stream.value(0);
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (farmCode.isEmpty || uid == null) return Stream.value(0);
 
     return _firestore
         .collection('notifications')
         .where('farm_code', isEqualTo: farmCode)
-        .where(
-          'recipient_uid',
-          isEqualTo: FirebaseAuth.instance.currentUser?.uid,
-        )
+        .where('recipient_uid', isEqualTo: uid)
         .where('is_read', isEqualTo: false)
         .snapshots()
         .map((snap) => snap.docs.length);

@@ -5,6 +5,7 @@ import 'package:terralogic/core/farm_session_service.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/features/weather_climate/data/weather_service.dart';
+import 'package:terralogic/features/weather_climate/data/irrigation_weather_service.dart';
 import 'package:terralogic/features/weather_climate/data/weather_location.dart';
 import 'package:terralogic/features/weather_climate/data/market_service.dart';
 
@@ -37,6 +38,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
   void initState() {
     super.initState();
     _loadWeatherData();
+    _loadWeatherAlerts();
     _loadMarketNews();
   }
 
@@ -48,6 +50,28 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
         _marketNews = news;
         _isMarketLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadWeatherAlerts() async {
+    final farmCode = FarmSessionService.currentFarmCode;
+    if (farmCode.isEmpty) return;
+
+    final location = jordanWeatherLocations[selectedCityKey]!;
+    try {
+      final forecasts = await const IrrigationWeatherService()
+          .fetchAgriculturalForecast(
+            latitude: currentLat,
+            longitude: currentLon,
+          );
+      await FarmNotificationService.sendWeatherForecastAlerts(
+        forecasts: forecasts,
+        cityNameArabic: location.nameAr,
+        cityNameEnglish: location.nameEn,
+        farmCode: farmCode,
+      );
+    } catch (error) {
+      debugPrint('Could not generate weather notifications: $error');
     }
   }
 
@@ -104,24 +128,6 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
           forecastDates = dates;
           isLoading = false;
         });
-
-        // فحص الصقيع وإرسال إشعار إذا كانت الحرارة متدنية
-        final double? curTemp = double.tryParse(
-          currentData['main']['temp'].toString(),
-        );
-        if (curTemp != null) {
-          final farmCode = FarmSessionService.currentFarmCode;
-          final cName = widget.isArabic
-              ? jordanWeatherLocations[selectedCityKey]!.nameAr
-              : jordanWeatherLocations[selectedCityKey]!.nameEn;
-          if (farmCode.isNotEmpty) {
-            FarmNotificationService.checkWeatherFrostRisk(
-              curTemp,
-              cName,
-              farmCode,
-            );
-          }
-        }
       }
     } catch (e) {
       if (mounted) {
@@ -210,6 +216,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                       currentLon = jordanWeatherLocations[newKey]!.longitude;
                     });
                     _loadWeatherData();
+                    _loadWeatherAlerts();
                   }
                 },
               ),
