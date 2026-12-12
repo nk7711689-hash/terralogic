@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'core/language_controller.dart';
 import 'core/notification_service.dart';
+import 'core/phone_auth_service.dart';
 import 'core/terra_theme.dart';
 import 'main.dart';
 import 'signup_screen.dart';
@@ -83,61 +84,193 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _identifierController = TextEditingController();
+  final _phoneController = TextEditingController(
+    text: PhoneAuthService.defaultCountryCode,
+  );
+  final _emailController = TextEditingController();
+  final _otpController = TextEditingController();
   final _passwordController = TextEditingController();
   final _farmCodeController = TextEditingController(); // كود المدير أو العامل
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _codeSent = false;
+  bool _authCompletionStarted = false;
+  String? _verificationId;
+  int? _resendToken;
 
   @override
   void dispose() {
-    _identifierController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _otpController.dispose();
     _passwordController.dispose();
     _farmCodeController.dispose();
     super.dispose();
   }
 
-  // تسجيل الدخول برقم الهاتف
   Future<void> _login(bool isArabic) async {
-    final identifier = _identifierController.text.trim();
-    final password = _passwordController.text.trim();
-    final farmCodeInput = _farmCodeController.text.trim().toUpperCase();
+    if (_codeSent) {
+      await _verifyCode(isArabic);
+      return;
+    }
 
-    if (identifier.isEmpty || password.isEmpty) {
+    final phone = PhoneAuthService.normalizePhoneNumber(_phoneController.text);
+    final email = _emailController.text.trim();
+    if (!PhoneAuthService.isValidPhoneNumber(phone)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             isArabic
-                ? 'الرجاء إدخال رقم الهاتف أو البريد وكلمة المرور'
-                : 'Please enter your phone or email and password',
+                ? 'أدخل رقم هاتف صحيحاً مع مفتاح الدولة، مثل +962.'
+                : 'Enter a valid phone number with country code, e.g. +962.',
           ),
           backgroundColor: Colors.orange.shade800,
         ),
       );
       return;
     }
-
-    setState(() => _isLoading = true);
-
+    if (email.isNotEmpty &&
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      _showLoginMessage(
+        isArabic ? 'صيغة البريد الإلكتروني غير صحيحة' : 'Invalid email format',
+      );
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _authCompletionStarted = false;
+    });
     try {
-      var resolvedEmail = identifier;
-      if (!identifier.contains('@')) {
-        final query = await FirebaseFirestore.instance
-            .collection('users')
-            .where('phone', isEqualTo: identifier)
-            .limit(1)
-            .get();
-        if (query.docs.isEmpty) {
-          throw FirebaseAuthException(
-            code: 'user-not-found',
-            message: 'Phone number is not registered.',
+      await PhoneAuthService.verifyPhoneNumber(
+        phoneNumber: phone,
+        forceResendingToken: _resendToken,
+        onVerificationCompleted: (credential) =>
+            _completeLogin(credential, isArabic),
+        onVerificationFailed: (error) {
+          _authCompletionStarted = false;
+          if (mounted) setState(() => _isLoading = false);
+          _showLoginMessage(
+            error.message ??
+                (isArabic
+                    ? 'تعذر التحقق من رقم الهاتف'
+                    : 'Phone verification failed'),
           );
+        },
+        onCodeSent: (verificationId, resendToken) {
+          if (!mounted || _authCompletionStarted) return;
+          setState(() {
+            _verificationId = verificationId;
+            _resendToken = resendToken;
+            _codeSent = true;
+            _isLoading = false;
+          });
+        },
+        onCodeAutoRetrievalTimeout: (verificationId) {
+          _verificationId = verificationId;
+        },
+      );
+    } on FirebaseAuthException catch (error) {
+      if (mounted) setState(() => _isLoading = false);
+      _showLoginMessage(error.message ?? 'Phone verification failed');
+    } catch (error) {
+      if (mounted) setState(() => _isLoading = false);
+      _showLoginMessage(
+        isArabic
+            ? 'تعذر إرسال رمز التحقق: $error'
+            : 'Could not send code: $error',
+      );
+    }
+  }
+
+  Future<void> _verifyCode(bool isArabic) async {
+    final verificationId = _verificationId;
+    final smsCode = _otpController.text.trim();
+    if (verificationId == null || smsCode.isEmpty) {
+      _showLoginMessage(
+        isArabic
+            ? 'أدخل رمز التحقق المرسل إلى هاتفك'
+            : 'Enter the verification code sent to your phone',
+      );
+      return;
+    }
+    await _completeLogin(
+      PhoneAuthService.credentialFromCode(
+        verificationId: verificationId,
+        smsCode: smsCode,
+      ),
+      isArabic,
+    );
+  }
+
+  Future<void> _resendCode(bool isArabic) async {
+    setState(() {
+      _codeSent = false;
+      _verificationId = null;
+    });
+    await _login(isArabic);
+  }
+
+  void _showLoginMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), backgroundColor: Colors.red.shade700),
+    );
+  }
+
+  Future<void> _completeLogin(
+    PhoneAuthCredential phoneCredential,
+    bool isArabic,
+  ) async {
+    if (_authCompletionStarted) return;
+    _authCompletionStarted = true;
+    if (mounted) setState(() => _isLoading = true);
+    try {
+      final email = _emailController.text.trim();
+      final password = _passwordController.text.trim();
+      final farmCodeInput = _farmCodeController.text.trim().toUpperCase();
+      UserCredential userCredential;
+      UserCredential? legacyCredential;
+      if (password.isNotEmpty) {
+        final emailCandidates = email.isNotEmpty
+            ? [email]
+            : PhoneAuthService.legacyEmailCandidatesForPhone(
+                _phoneController.text,
+              );
+        for (final candidate in emailCandidates) {
+          try {
+            legacyCredential = await FirebaseAuth.instance
+                .signInWithEmailAndPassword(
+                  email: candidate,
+                  password: password,
+                );
+            break;
+          } on FirebaseAuthException catch (error) {
+            if (error.code != 'user-not-found') rethrow;
+          }
         }
-        resolvedEmail = query.docs.first.data()['email']?.toString() ?? '';
       }
 
-      UserCredential userCredential = await FirebaseAuth.instance
-          .signInWithEmailAndPassword(email: resolvedEmail, password: password);
+      if (legacyCredential == null) {
+        userCredential = await FirebaseAuth.instance.signInWithCredential(
+          phoneCredential,
+        );
+      } else {
+        userCredential = legacyCredential;
+        final emailUser = legacyCredential.user;
+        if (emailUser == null) {
+          throw StateError('Email sign-in returned no user.');
+        }
+        final linkedPhone = emailUser.phoneNumber;
+        if (linkedPhone == null) {
+          userCredential = await emailUser.linkWithCredential(phoneCredential);
+        } else if (PhoneAuthService.normalizePhoneNumber(linkedPhone) !=
+            PhoneAuthService.normalizePhoneNumber(_phoneController.text)) {
+          throw FirebaseAuthException(
+            code: 'account-mismatch',
+            message: 'The verified phone does not match this account.',
+          );
+        }
+      }
 
       final user = userCredential.user;
       if (user != null) {
@@ -146,6 +279,7 @@ class _LoginScreenState extends State<LoginScreen> {
             .doc(user.uid)
             .get();
         if (!userDoc.exists) {
+          await FirebaseAuth.instance.signOut();
           throw FirebaseAuthException(
             code: 'profile-not-found',
             message: 'User profile was not found.',
@@ -153,6 +287,16 @@ class _LoginScreenState extends State<LoginScreen> {
         }
 
         final uData = userDoc.data() ?? <String, dynamic>{};
+        final profileUpdate = <String, dynamic>{
+          'phone': PhoneAuthService.normalizePhoneNumber(_phoneController.text),
+        };
+        if (email.isNotEmpty && (uData['email']?.toString().isEmpty ?? true)) {
+          profileUpdate['email'] = email;
+        }
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .set(profileUpdate, SetOptions(merge: true));
         DocumentSnapshot<Map<String, dynamic>>? selectedFarm;
         var selectedRole = 'manager';
 
@@ -187,6 +331,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
           if (selectedFarm == null) {
             await FirebaseAuth.instance.signOut();
+            _authCompletionStarted = false;
+            if (mounted) {
+              setState(() {
+                _codeSent = false;
+                _verificationId = null;
+              });
+            }
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -249,6 +400,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 'updatedAt': FieldValue.serverTimestamp(),
               }, SetOptions(merge: true));
         }
+      } else {
+        throw StateError('Phone sign-in returned no user.');
       }
 
       if (mounted) {
@@ -258,17 +411,26 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } on FirebaseAuthException catch (e) {
+      _authCompletionStarted = false;
       String message = isArabic
           ? 'فشل تسجيل الدخول: ${e.message}'
           : 'Login failed: ${e.message}';
-      if (e.code == 'user-not-found') {
+      if (e.code == 'profile-not-found') {
         message = isArabic
-            ? 'الحساب غير موجود، تأكد من رقم الهاتف'
-            : 'User not found';
+            ? 'لا يوجد ملف لهذا الرقم. أنشئ حساباً أو أدخل بيانات الحساب السابق.'
+            : 'No profile exists for this phone. Sign up or enter legacy account details.';
+      } else if (e.code == 'user-not-found') {
+        message = isArabic
+            ? 'الحساب غير موجود. أنشئ حساباً جديداً أولاً.'
+            : 'Account not found. Create an account first.';
+      } else if (e.code == 'account-mismatch') {
+        message = isArabic
+            ? 'رقم الهاتف الموثّق لا يطابق الحساب.'
+            : 'The verified phone does not match this account.';
       } else if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
         message = isArabic
-            ? 'كلمة المرور أو رقم الهاتف غير صحيح'
-            : 'Wrong password or phone number';
+            ? 'البريد أو كلمة المرور غير صحيحة'
+            : 'Incorrect email or password';
       } else if (e.code == 'invalid-email') {
         message = isArabic
             ? 'صيغة البريد الإلكتروني غير صحيحة'
@@ -278,24 +440,12 @@ class _LoginScreenState extends State<LoginScreen> {
             ? 'تأكد من الاتصال بالإنترنت'
             : 'Check your internet connection';
       }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
-      }
+      _showLoginMessage(message);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isArabic ? 'حدث خطأ غير متوقع: $e' : 'Error: $e'),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
-      }
+      _authCompletionStarted = false;
+      _showLoginMessage(
+        isArabic ? 'حدث خطأ غير متوقع: $e' : 'Unexpected error: $e',
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -393,17 +543,27 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 16),
 
-                            // حقل رقم الهاتف أو البريد الإلكتروني
+                            // Phone is always verified before sign-in.
                             TextField(
-                              controller: _identifierController,
-                              keyboardType: TextInputType.emailAddress,
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              onChanged: (_) {
+                                if (_codeSent) {
+                                  setState(() {
+                                    _codeSent = false;
+                                    _verificationId = null;
+                                    _resendToken = null;
+                                    _otpController.clear();
+                                  });
+                                }
+                              },
                               decoration: InputDecoration(
                                 labelText: isArabic
-                                    ? 'رقم الهاتف أو البريد الإلكتروني *'
-                                    : 'Phone or email *',
-                                hintText: '05xxxxxxxx أو name@example.com',
+                                    ? 'رقم الهاتف *'
+                                    : 'Phone number *',
+                                hintText: '+962 7X XXX XXXX',
                                 prefixIcon: const Icon(
-                                  Icons.contact_phone_outlined,
+                                  Icons.phone_outlined,
                                   color: Color(0xFF2E7D32),
                                   size: 20,
                                 ),
@@ -411,14 +571,29 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 12),
 
-                            // حقل كلمة المرور
+                            TextField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: InputDecoration(
+                                labelText: isArabic
+                                    ? 'البريد الإلكتروني (اختياري)'
+                                    : 'Email (optional)',
+                                prefixIcon: const Icon(
+                                  Icons.email_outlined,
+                                  color: Color(0xFF2E7D32),
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
                             TextField(
                               controller: _passwordController,
                               obscureText: _obscurePassword,
                               decoration: InputDecoration(
                                 labelText: isArabic
-                                    ? 'كلمة المرور'
-                                    : 'Password',
+                                    ? 'كلمة المرور للحسابات السابقة (اختيارية)'
+                                    : 'Password for existing accounts (optional)',
                                 prefixIcon: const Icon(
                                   Icons.lock_outline,
                                   color: Color(0xFF2E7D32),
@@ -438,6 +613,39 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                             ),
+                            if (_codeSent) ...[
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _otpController,
+                                keyboardType: TextInputType.number,
+                                autofillHints: const [
+                                  AutofillHints.oneTimeCode,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: isArabic
+                                      ? 'رمز التحقق *'
+                                      : 'Verification code *',
+                                  prefixIcon: const Icon(
+                                    Icons.sms_outlined,
+                                    color: Color(0xFF2E7D32),
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton(
+                                  onPressed: _isLoading
+                                      ? null
+                                      : () => _resendCode(isArabic),
+                                  child: Text(
+                                    isArabic
+                                        ? 'إعادة إرسال الرمز'
+                                        : 'Resend code',
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 12),
 
                             // كود المدير أو العامل
@@ -478,7 +686,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                       )
                                     : Text(
-                                        isArabic ? 'تسجيل الدخول' : 'Log in',
+                                        _codeSent
+                                            ? (isArabic
+                                                  ? 'تحقق وسجّل الدخول'
+                                                  : 'Verify and sign in')
+                                            : (isArabic
+                                                  ? 'إرسال رمز التحقق'
+                                                  : 'Send verification code'),
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.bold,
