@@ -10,6 +10,7 @@ import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/features/ai_plant_doctor/presentation/screens/plant_doctor_screen.dart';
+import 'package:terralogic/features/home/presentation/screens/market_card_text.dart';
 import 'package:terralogic/features/management/presentation/screens/notifications_screen.dart';
 import 'package:terralogic/features/weather_climate/data/market_service.dart';
 import 'package:terralogic/features/weather_climate/presentation/screens/market_news_screen.dart';
@@ -116,7 +117,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             centerTitle: true,
             titleSpacing: 0,
             automaticallyImplyLeading: false,
-            leadingWidth: widget.isGuest ? (isAr ? 140 : 56) : 56,
+            toolbarHeight: 58,
+            leadingWidth: widget.isGuest ? (isAr ? 112 : 56) : 56,
             leading: widget.isGuest
                 ? (isAr
                       ? _buildGuestLoginButton(context, isAr)
@@ -129,13 +131,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const TerraLogoMark(size: 28),
+                  const TerraLogoMark(size: 25),
                   const SizedBox(width: 5),
                   const Text(
                     'TerraLogic',
                     style: TextStyle(
                       color: Color(0xFF173D32),
-                      fontSize: 18,
+                      fontSize: 17,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.3,
                     ),
@@ -260,14 +262,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           tooltip: isAr ? 'الحساب والقائمة' : 'Account and menu',
           onPressed: () => Scaffold.of(context).openDrawer(),
           icon: CircleAvatar(
-            radius: 17,
+            radius: 19,
             backgroundColor: TerraTheme.sage.withValues(alpha: .4),
             child: hasPhoto
                 ? ClipOval(
                     child: Image.network(
                       photoUrl!.trim(),
-                      width: 34,
-                      height: 34,
+                      width: 38,
+                      height: 38,
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) => Text(
                         initial,
@@ -354,12 +356,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
   Widget _buildGuestHome(bool isAr) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
         _buildOverviewCards(isAr),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _buildFarmOnboardingCard(isAr),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _buildHomeMarketSection(isAr),
       ],
     );
@@ -369,87 +371,108 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(21),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFE6EEE8)),
         boxShadow: [
           BoxShadow(
-            color: TerraTheme.forest.withValues(alpha: .06),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+            color: TerraTheme.ink.withValues(alpha: .055),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(21),
-        child: Stack(
-          children: [
-            const Positioned.fill(
-              child: CustomPaint(painter: _PlantCardLeavesPainter()),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-              child: Column(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFE8F4E9),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.camera_alt_rounded,
-                      color: TerraTheme.forest,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    isAr ? 'شخّص نبتتك بسهولة' : 'Diagnose your plant easily',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: TerraTheme.ink,
-                    ),
-                  ),
-                  Text(
-                    isAr
-                        ? 'التقط صورة للنبات واحصل على التشخيص والعلاج'
-                        : 'Take a photo of your plant for diagnosis and treatment',
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 40,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _openPlantDiagnosis(isAr),
-                      icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                      label: Text(
-                        isAr
-                            ? 'صوّر نبتتك وابدأ التشخيص'
-                            : 'Photo plant and start diagnosis',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+          child: Column(
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.eco_rounded,
+                                size: 17,
+                                color: TerraTheme.primaryGreen,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  isAr
+                                      ? 'شخّص نبتتك بسهولة'
+                                      : 'Diagnose your plant easily',
+                                  textAlign: isAr
+                                      ? TextAlign.right
+                                      : TextAlign.left,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w800,
+                                    color: TerraTheme.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            isAr
+                                ? 'التقط صورة لنبتتك واحصل على تشخيص وعلاج مناسب'
+                                : 'Get a diagnosis and care tips from a plant photo',
+                            textAlign: isAr ? TextAlign.right : TextAlign.left,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    const _PlantDiagnosisIllustration(),
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 40,
+                child: ElevatedButton.icon(
+                  onPressed: () => _openPlantDiagnosis(isAr),
+                  icon: const Icon(Icons.camera_alt_rounded, size: 18),
+                  label: Text(
+                    isAr
+                        ? 'صوّر نبتتك وابدأ التشخيص'
+                        : 'Take a photo to start diagnosis',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -469,124 +492,122 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(21),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFE6EEE8)),
         boxShadow: [
           BoxShadow(
-            color: TerraTheme.forest.withValues(alpha: .05),
-            blurRadius: 14,
+            color: TerraTheme.ink.withValues(alpha: .045),
+            blurRadius: 15,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(21),
-        child: Stack(
-          children: [
-            const Positioned.fill(
-              child: CustomPaint(painter: _PlantCardLeavesPainter()),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFE8F4E9),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const FittedBox(
-                          child: _AiAgricultureIllustration(),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isAr
-                                  ? 'أدر مزرعتك ومواردك بذكاء'
-                                  : 'Manage your farm and resources smartly',
-                              style: const TextStyle(
-                                color: TerraTheme.ink,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            isAr
+                                ? 'أدر مزرعتك ومواردك بذكاء'
+                                : 'Manage your farm and resources smartly',
+                            textAlign: isAr ? TextAlign.right : TextAlign.left,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: TerraTheme.ink,
+                              fontSize: 16,
+                              height: 1.2,
+                              fontWeight: FontWeight.w800,
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              isAr
-                                  ? 'أنشئ مزرعتك أو سجّل الدخول للانضمام'
-                                  : 'Create a farm or sign in to join one',
-                              style: TextStyle(
-                                color: Colors.grey.shade700,
-                                fontSize: 13,
-                              ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            isAr
+                                ? 'أنشئ مزرعتك أو سجّل الدخول للانضمام'
+                                : 'Create a farm or sign in to join one',
+                            textAlign: isAr ? TextAlign.right : TextAlign.left,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                              height: 1.3,
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 42,
-                    child: ElevatedButton.icon(
-                      onPressed: _startFarmCreation,
-                      icon: const Icon(Icons.add_business_rounded, size: 18),
-                      label: Text(
-                        isAr ? 'إنشاء مزرعة جديدة' : 'Create a new farm',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 7),
-                  SizedBox(
-                    height: 42,
-                    child: OutlinedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const LoginScreen()),
-                      ),
-                      icon: const Icon(Icons.login_rounded, size: 18),
-                      label: Text(
-                        isAr ? 'الدخول إلى مزرعة' : 'Sign in to a farm',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        foregroundColor: TerraTheme.forest,
-                        side: BorderSide(
-                          color: TerraTheme.forest.withValues(alpha: .5),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    const _AiAgricultureIllustration(),
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 40,
+                child: ElevatedButton.icon(
+                  onPressed: _startFarmCreation,
+                  icon: const Icon(Icons.add_business_rounded, size: 18),
+                  label: Text(
+                    isAr ? 'إنشاء مزرعة جديدة' : 'Create a new farm',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 40,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  ),
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: Text(
+                    isAr ? 'الدخول إلى مزرعة' : 'Sign in to a farm',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    foregroundColor: TerraTheme.forest,
+                    side: BorderSide(
+                      color: TerraTheme.forest.withValues(alpha: .5),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -674,7 +695,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           )
         else
           SizedBox(
-            height: 202,
+            height: 214,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _marketNews.length,
@@ -683,6 +704,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   _buildHomeMarketCard(_marketNews[index], isAr),
             ),
           ),
+        const SizedBox(height: 20),
       ],
     );
   }
@@ -690,25 +712,29 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildHomeMarketCard(Map<String, String> item, bool isAr) {
     final title = item['title']?.trim() ?? '';
     final source = item['source']?.trim() ?? '';
-    final imageUrl = item['image_url']?.trim() ?? '';
     final price = item['price']?.trim();
+    final description = item['description']?.trim() ?? '';
+    final imageUrl = item['image_url']?.trim() ?? '';
+    final summary =
+        distinctMarketCardSummary(title, price ?? '') ??
+        distinctMarketCardSummary(title, description);
 
     return InkWell(
       onTap: () => _openMarketNews(selectedArticle: item),
       onLongPress: () => _copyMarketHeadline(title, source, isAr),
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(17),
       child: Container(
-        width: 204,
-        padding: const EdgeInsets.all(10),
+        width: 188,
+        padding: const EdgeInsets.all(9),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(17),
           border: Border.all(color: const Color(0xFFE6EEE8)),
           boxShadow: [
             BoxShadow(
-              color: TerraTheme.ink.withValues(alpha: .04),
-              blurRadius: 7,
-              offset: const Offset(0, 2),
+              color: TerraTheme.ink.withValues(alpha: .045),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
@@ -716,76 +742,87 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: imageUrl.isEmpty
-                  ? _homeMarketImageFallback()
-                  : Image.network(
-                      imageUrl,
-                      headers: MarketService.imageRequestHeaders,
-                      height: 78,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        developer.log(
-                          'Failed to load market article image for "$title" '
-                          '($imageUrl)',
-                          name: 'HomeDashboardScreen',
-                          error: error,
-                          stackTrace: stackTrace,
-                        );
-                        return _homeMarketImageFallback();
-                      },
-                    ),
+              borderRadius: BorderRadius.circular(11),
+              child: SizedBox(
+                height: 58,
+                child: imageUrl.isEmpty
+                    ? _buildMarketCardFallbackImage()
+                    : Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            _buildMarketCardFallbackImage(),
+                      ),
+              ),
             ),
-            const SizedBox(height: 6),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 3,
+            const SizedBox(height: 7),
+            Text(
+              title,
+              maxLines: 5,
+              overflow: TextOverflow.fade,
+              style: const TextStyle(
+                color: TerraTheme.ink,
+                fontSize: 13,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 3),
+            if (summary != null)
+              Text(
+                summary,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: TerraTheme.ink,
-                  fontSize: 15,
+                style: TextStyle(
+                  color: Colors.grey.shade700,
+                  fontSize: 10,
                   height: 1.25,
-                  fontWeight: FontWeight.w700,
                 ),
+              ),
+            const Spacer(),
+            const SizedBox(height: 3),
+            Directionality(
+              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      source.isEmpty
+                          ? (isAr ? 'المصدر غير متاح' : 'Source unavailable')
+                          : source,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (price != null && price.isNotEmpty)
-              Text(
-                price,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: TerraTheme.forest,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              )
-            else
-              Text(
-                source.isEmpty
-                    ? (isAr ? 'السعر غير متوفر' : 'Price unavailable')
-                    : source,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _homeMarketImageFallback() => Container(
-    height: 78,
-    color: const Color(0xFFE8F4E9),
-    alignment: Alignment.center,
-    child: const Icon(
-      Icons.article_outlined,
-      color: TerraTheme.forest,
-      size: 30,
-    ),
-  );
+  Widget _buildMarketCardFallbackImage() {
+    return Image.asset(
+      'assets/images/news_fallback.jpeg',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => Container(
+        color: const Color(0xFFEAF3EC),
+        alignment: Alignment.center,
+        child: const Icon(
+          Icons.eco_rounded,
+          color: TerraTheme.forest,
+          size: 23,
+        ),
+      ),
+    );
+  }
 
   Widget _buildSectionTitle(String title, IconData icon) {
     return Row(
@@ -1654,126 +1691,117 @@ class _PlantCardLeavesPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _AiAgricultureIllustration extends StatelessWidget {
-  const _AiAgricultureIllustration();
+class _PlantDiagnosisIllustration extends StatelessWidget {
+  const _PlantDiagnosisIllustration();
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 105,
-      height: 140,
+      width: 120,
+      height: 116,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Image.asset(
+          'assets/images/home_plant_scan.jpeg',
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            developer.log(
+              'Failed to load the Home plant diagnosis illustration',
+              name: 'HomeDashboardScreen',
+              error: error,
+              stackTrace: stackTrace,
+            );
+            return const _PlantDiagnosisIllustrationFallback();
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PlantDiagnosisIllustrationFallback extends StatelessWidget {
+  const _PlantDiagnosisIllustrationFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 120,
+      height: 116,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Background soft aura
+          const Positioned.fill(
+            child: CustomPaint(painter: _PlantCardLeavesPainter()),
+          ),
+          Container(
+            width: 96,
+            height: 96,
+            decoration: const BoxDecoration(
+              color: Color(0xFFEAF3EC),
+              shape: BoxShape.circle,
+            ),
+          ),
           Positioned(
-            top: 15,
+            top: 5,
+            right: 21,
+            child: Transform.rotate(
+              angle: .13,
+              child: Container(
+                width: 57,
+                height: 88,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: TerraTheme.forest,
+                  borderRadius: BorderRadius.circular(13),
+                  boxShadow: [
+                    BoxShadow(
+                      color: TerraTheme.ink.withValues(alpha: .18),
+                      blurRadius: 9,
+                      offset: const Offset(2, 4),
+                    ),
+                  ],
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FCF9),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(
+                        Icons.eco_rounded,
+                        color: Color(0xFF5A9F6A),
+                        size: 42,
+                      ),
+                      Positioned(
+                        bottom: 4,
+                        child: Icon(
+                          Icons.circle,
+                          color: TerraTheme.forest,
+                          size: 7,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 5,
+            left: 3,
             child: Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
+              width: 25,
+              height: 25,
+              decoration: const BoxDecoration(
+                color: Color(0xFFF5E6C6),
                 shape: BoxShape.circle,
-                color: const Color(0xFFE8F4E9).withOpacity(0.65),
               ),
-            ),
-          ),
-          // Head silhouette with gear
-          Positioned(
-            top: 10,
-            left: 10,
-            child: SizedBox(
-              width: 72,
-              height: 72,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CustomPaint(
-                    size: const Size(68, 68),
-                    painter: _HeadProfilePainter(),
-                  ),
-                  const Positioned(
-                    top: 16,
-                    left: 20,
-                    child: Icon(
-                      Icons.settings_rounded,
-                      color: Colors.white,
-                      size: 24,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // Sparkle stars
-          const Positioned(
-            top: 2,
-            right: 8,
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              color: Color(0xFF7FA37C),
-              size: 18,
-            ),
-          ),
-          // Sprouting plant in globe pot
-          Positioned(
-            bottom: 0,
-            child: SizedBox(
-              width: 66,
-              height: 70,
-              child: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  Positioned(
-                    bottom: 24,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Transform.rotate(
-                          angle: -0.3,
-                          child: const Icon(
-                            Icons.eco_rounded,
-                            color: Color(0xFF2E8A59),
-                            size: 26,
-                          ),
-                        ),
-                        Transform.translate(
-                          offset: const Offset(-8, -4),
-                          child: Transform.rotate(
-                            angle: 0.35,
-                            child: const Icon(
-                              Icons.eco_rounded,
-                              color: Color(0xFF389F67),
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 44,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(22),
-                        top: Radius.circular(8),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF145C43).withOpacity(0.18),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                      border: Border.all(
-                        color: const Color(0xFFD6E3DA),
-                        width: 1.2,
-                      ),
-                    ),
-                    child: CustomPaint(painter: _GlobeLinesPainter()),
-                  ),
-                ],
+              child: const Icon(
+                Icons.spa_rounded,
+                color: TerraTheme.forest,
+                size: 15,
               ),
             ),
           ),
@@ -1783,79 +1811,117 @@ class _AiAgricultureIllustration extends StatelessWidget {
   }
 }
 
-class _HeadProfilePainter extends CustomPainter {
+class _AiAgricultureIllustration extends StatelessWidget {
+  const _AiAgricultureIllustration();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 70,
+      height: 70,
+      child: ClipOval(
+        child: ColoredBox(
+          color: const Color(0xFFEAF3EC),
+          child: Transform.scale(
+            scale: 1.45,
+            child: Image.asset(
+              'assets/images/home_farm_badge.jpeg',
+              width: 70,
+              height: 70,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                developer.log(
+                  'Failed to load the Home farm badge illustration',
+                  name: 'HomeDashboardScreen',
+                  error: error,
+                  stackTrace: stackTrace,
+                );
+                return const _FarmBadgeIllustrationFallback();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FarmBadgeIllustrationFallback extends StatelessWidget {
+  const _FarmBadgeIllustrationFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 90,
+      height: 90,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 82,
+            height: 82,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(0xFFEAF3EC),
+            ),
+          ),
+          Positioned(
+            bottom: 18,
+            left: 13,
+            right: 13,
+            height: 34,
+            child: CustomPaint(painter: _FarmFieldsPainter()),
+          ),
+          const Positioned(
+            bottom: 19,
+            child: Icon(
+              Icons.agriculture_rounded,
+              color: TerraTheme.forest,
+              size: 38,
+            ),
+          ),
+          const Positioned(
+            top: 8,
+            right: 10,
+            child: Icon(Icons.eco_rounded, color: Color(0xFF70A878), size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FarmFieldsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF145C43)
+      ..color = const Color(0xFF8FBB91)
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
 
     final path = Path();
-    path.moveTo(size.width * 0.25, size.height * 0.90);
+    path.moveTo(0, size.height);
+    path.lineTo(0, size.height * .58);
     path.cubicTo(
-      size.width * 0.05,
-      size.height * 0.75,
-      size.width * 0.05,
-      size.height * 0.25,
-      size.width * 0.38,
-      size.height * 0.08,
+      size.width * .28,
+      size.height * .14,
+      size.width * .43,
+      size.height * .95,
+      size.width * .67,
+      size.height * .48,
     );
     path.cubicTo(
-      size.width * 0.65,
-      size.height * 0.08,
-      size.width * 0.85,
-      size.height * 0.20,
-      size.width * 0.85,
-      size.height * 0.36,
+      size.width * .82,
+      size.height * .16,
+      size.width * .91,
+      size.height * .34,
+      size.width,
+      size.height * .28,
     );
-    path.lineTo(size.width * 0.94, size.height * 0.48);
-    path.lineTo(size.width * 0.84, size.height * 0.52);
-    path.quadraticBezierTo(
-      size.width * 0.88,
-      size.height * 0.62,
-      size.width * 0.80,
-      size.height * 0.70,
-    );
-    path.quadraticBezierTo(
-      size.width * 0.65,
-      size.height * 0.82,
-      size.width * 0.55,
-      size.height * 0.92,
-    );
+    path.lineTo(size.width, size.height);
     path.close();
 
     canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _GlobeLinesPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF9EBFAD).withOpacity(0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-
-    final path = Path()
-      ..moveTo(2, size.height * 0.45)
-      ..quadraticBezierTo(
-        size.width * 0.5,
-        size.height * 0.70,
-        size.width - 2,
-        size.height * 0.45,
-      );
-    canvas.drawPath(path, paint);
-
-    final arcRect = Rect.fromCenter(
-      center: Offset(size.width * 0.5, size.height * 0.5),
-      width: size.width * 0.5,
-      height: size.height * 0.8,
-    );
-    canvas.drawArc(arcRect, 0, 3.14159, false, paint);
   }
 
   @override

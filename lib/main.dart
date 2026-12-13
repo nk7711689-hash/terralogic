@@ -184,34 +184,44 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     horizontal: 10,
                     vertical: 7,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildNavItem(
-                        0,
-                        Icons.home_rounded,
-                        isArabic ? 'الرئيسية' : 'Home',
-                        isArabic,
-                      ),
-                      _buildNavItem(
-                        1,
-                        Icons.agriculture_rounded,
-                        isArabic ? 'المحاصيل' : 'Crops',
-                        isArabic,
-                      ),
-                      _buildNavItem(
-                        2,
-                        Icons.bar_chart_rounded,
-                        isArabic ? 'التقارير' : 'Reports',
-                        isArabic,
-                      ),
-                      _buildNavItem(
-                        3,
-                        Icons.wb_sunny_rounded,
-                        isArabic ? 'المناخ' : 'Climate',
-                        isArabic,
-                      ),
-                    ],
+                  child: SizedBox(
+                    height: 52,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _buildNavItem(
+                            0,
+                            Icons.home_rounded,
+                            isArabic ? 'الرئيسية' : 'Home',
+                            isArabic,
+                          ),
+                        ),
+                        Expanded(
+                          child: _buildNavItem(
+                            1,
+                            Icons.agriculture_rounded,
+                            isArabic ? 'المحاصيل' : 'Crops',
+                            isArabic,
+                          ),
+                        ),
+                        Expanded(
+                          child: _buildNavItem(
+                            2,
+                            Icons.bar_chart_rounded,
+                            isArabic ? 'التقارير' : 'Reports',
+                            isArabic,
+                          ),
+                        ),
+                        Expanded(
+                          child: _buildNavItem(
+                            3,
+                            Icons.wb_sunny_rounded,
+                            isArabic ? 'المناخ' : 'Climate',
+                            isArabic,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -281,47 +291,54 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     return GestureDetector(
       onTap: () => setState(() => _currentIndex = index),
       behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeInOut,
-        padding: isSelected
-            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 7)
-            : const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFE8F4E9) : Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOut,
+          padding: isSelected
+              ? const EdgeInsets.symmetric(horizontal: 8, vertical: 7)
+              : const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFFE8F4E9) : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: isSelected
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 19, color: const Color(0xFF145C43)),
+                      const SizedBox(width: 5),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: Color(0xFF145C43),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 21, color: const Color(0xFF73887F)),
+                    const SizedBox(height: 3),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF73887F),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
         ),
-        child: isSelected
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 20, color: const Color(0xFF145C43)),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: Color(0xFF145C43),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 22, color: const Color(0xFF73887F)),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: Color(0xFF73887F),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 10.5,
-                    ),
-                  ),
-                ],
-              ),
       ),
     );
   }
