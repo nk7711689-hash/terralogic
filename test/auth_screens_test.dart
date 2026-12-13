@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:terralogic/auth_screens.dart';
 import 'package:terralogic/core/phone_number.dart';
 import 'package:terralogic/core/language_controller.dart';
-import 'package:terralogic/shared/widgets/terra_auth_visuals.dart';
+import 'package:terralogic/shared/widgets/terra_splash_screen.dart';
 import 'package:terralogic/signup_screen.dart';
 
 void main() {
@@ -22,15 +22,21 @@ void main() {
     },
   );
 
-  testWidgets('welcome screen presents the brand without a call to action', (
+  testWidgets('splash screen uses the full-screen artwork asset', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: WelcomeScreen()));
+    await tester.pumpWidget(const MaterialApp(home: TerraSplashScreen()));
 
-    expect(find.text('تيرا لوجيك • TerraLogic'), findsOneWidget);
-    expect(find.text('مستقبلك الزراعي بين يديك'), findsOneWidget);
-    expect(find.text('ابدأ الآن'), findsNothing);
-    expect(find.byType(TerraLogoMark), findsOneWidget);
+    final splashImage = tester.widget<Image>(find.byType(Image));
+    expect(
+      splashImage.image,
+      isA<AssetImage>().having(
+        (image) => image.assetName,
+        'assetName',
+        'assets/images/splash_screen.png',
+      ),
+    );
+    expect(splashImage.fit, BoxFit.cover);
   });
 
   testWidgets('login screen retains account and farm-code inputs', (

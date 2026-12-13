@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'core/phone_number.dart';
@@ -11,110 +10,7 @@ import 'core/notification_service.dart';
 import 'core/terra_theme.dart';
 import 'main.dart';
 import 'signup_screen.dart';
-import 'features/ai_plant_doctor/presentation/screens/plant_doctor_screen.dart';
 import 'shared/widgets/terra_auth_visuals.dart';
-
-class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: SafeArea(
-          child: TerraBotanicalBackground(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 24,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const TerraLogoMark(size: 220),
-                    const SizedBox(height: 28),
-                    const Text(
-                      'تيرا لوجيك • TerraLogic',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: TerraTheme.forest,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'مستقبلك الزراعي بين يديك',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFF132D23),
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'شخّص أمراض النبات، تتبع طقس مزرعتك، '
-                      'وراقب محاصيلك بالذكاء الاصطناعي',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: TerraTheme.ink.withValues(alpha: 0.78),
-                        fontSize: 14,
-                        height: 1.65,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen> {
-  @override
-  void initState() {
-    super.initState();
-    _checkAuth();
-  }
-
-  void _checkAuth() async {
-    await Future.delayed(const Duration(seconds: 2));
-    if (mounted) {
-      if (Firebase.apps.isEmpty) return;
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
-        );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const PlantDoctorScreen()),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return const WelcomeScreen();
-  }
-}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});

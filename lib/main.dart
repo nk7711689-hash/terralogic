@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -10,16 +13,22 @@ import 'features/management/presentation/screens/data_management_screen.dart';
 import 'features/weather_climate/presentation/screens/weather_climate_home_screen.dart';
 import 'package:terralogic/features/analytics_finance/presentation/screens/analytics_finance_screen.dart';
 import 'package:terralogic/shared/widgets/farm_empty_state.dart';
+import 'shared/widgets/terra_splash_screen.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const TerraLogicApp(initializeStartup: _initializeStartup));
+}
+
+Future<void> _initializeStartup() async {
   await Firebase.initializeApp();
   FarmSessionService.initialize();
-  runApp(const TerraLogicApp());
 }
 
 class TerraLogicApp extends StatelessWidget {
-  const TerraLogicApp({super.key});
+  const TerraLogicApp({super.key, this.initializeStartup});
+
+  final Future<void> Function()? initializeStartup;
 
   @override
   Widget build(BuildContext context) {
@@ -35,11 +44,125 @@ class TerraLogicApp extends StatelessWidget {
               theme: TerraTheme.light(),
               darkTheme: TerraTheme.dark(),
               themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-              home: const _AuthGate(),
+              home: initializeStartup == null
+                  ? const TerraSplashScreen()
+                  : _StartupGate(initialize: initializeStartup!),
             );
           },
         );
       },
+    );
+  }
+}
+
+class _StartupGate extends StatefulWidget {
+  const _StartupGate({required this.initialize});
+
+  final Future<void> Function() initialize;
+
+  @override
+  State<_StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<_StartupGate> {
+  Timer? _minimumSplashTimer;
+  bool _minimumSplashElapsed = false;
+  bool _startupComplete = false;
+  Object? _startupError;
+
+  @override
+  void initState() {
+    super.initState();
+    _minimumSplashTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (!mounted) return;
+      setState(() => _minimumSplashElapsed = true);
+    });
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await widget.initialize().timeout(const Duration(seconds: 20));
+      if (!mounted) return;
+      setState(() => _startupComplete = true);
+    } catch (error, stackTrace) {
+      developer.log(
+        'TerraLogic startup initialization failed',
+        name: 'TerraLogic',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (!mounted) return;
+      setState(() => _startupError = error);
+    }
+  }
+
+  @override
+  void dispose() {
+    _minimumSplashTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget destination;
+    if (!_minimumSplashElapsed) {
+      destination = const TerraSplashScreen();
+    } else if (_startupError != null) {
+      destination = const _StartupErrorScreen();
+    } else if (_startupComplete) {
+      destination = const _AuthGate();
+    } else {
+      destination = const TerraSplashScreen();
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 400),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: KeyedSubtree(
+        key: ValueKey<Type>(destination.runtimeType),
+        child: destination,
+      ),
+    );
+  }
+}
+
+class _StartupErrorScreen extends StatelessWidget {
+  const _StartupErrorScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final isArabic = AppLanguage.isArabic.value;
+    return Scaffold(
+      backgroundColor: TerraTheme.mist,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 46,
+                color: TerraTheme.forest,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                isArabic
+                    ? 'تعذر تهيئة التطبيق. يرجى إعادة فتحه.'
+                    : 'The app could not start. Please reopen it.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: TerraTheme.ink,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
