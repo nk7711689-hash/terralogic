@@ -22,6 +22,64 @@ void main() {
     },
   );
 
+  test('accepts email, phone, or both as sign-up contact methods', () {
+    expect(
+      signUpContactValidationError(
+        phone: '',
+        email: 'farmer@example.com',
+        isArabic: false,
+      ),
+      isNull,
+    );
+    expect(
+      signUpContactValidationError(
+        phone: '0791234567',
+        email: '',
+        isArabic: false,
+      ),
+      isNull,
+    );
+    expect(
+      signUpContactValidationError(
+        phone: '0791234567',
+        email: 'farmer@example.com',
+        isArabic: false,
+      ),
+      isNull,
+    );
+  });
+
+  test('validates each provided sign-up contact in the selected language', () {
+    expect(
+      signUpContactValidationError(phone: '', email: '', isArabic: true),
+      'أدخل البريد الإلكتروني أو رقم الهاتف على الأقل',
+    );
+    expect(
+      signUpContactValidationError(
+        phone: 'invalid',
+        email: '',
+        isArabic: false,
+      ),
+      'Enter a valid phone number.',
+    );
+    expect(
+      signUpContactValidationError(
+        phone: '',
+        email: 'not-an-email',
+        isArabic: false,
+      ),
+      'Enter a valid email address.',
+    );
+    expect(
+      signUpContactValidationError(
+        phone: '0791234567',
+        email: 'not-an-email',
+        isArabic: false,
+      ),
+      'Enter a valid email address.',
+    );
+  });
+
   testWidgets('splash screen uses the full-screen artwork asset', (
     tester,
   ) async {
@@ -45,27 +103,32 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
 
     expect(find.text('تسجيل الدخول'), findsNWidgets(2));
-    expect(find.text('رقم الهاتف أو البريد الإلكتروني *'), findsOneWidget);
+    expect(find.text('البريد الإلكتروني أو رقم الهاتف *'), findsOneWidget);
     expect(find.text('كلمة المرور *'), findsOneWidget);
     expect(find.text('كود المزرعة (اختياري)'), findsOneWidget);
     expect(find.text('هل نسيت كلمة المرور؟'), findsOneWidget);
     expect(find.text('ليس لديك حساب؟ '), findsOneWidget);
   });
 
-  testWidgets('sign-up screen shows required fields and optional email', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MaterialApp(home: SignUpScreen()));
+  testWidgets(
+    'sign-up screen marks contact fields optional with clear guidance',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SignUpScreen()));
 
-    expect(find.text('إنشاء حساب جديد'), findsOneWidget);
-    expect(find.text('الاسم الكامل *'), findsOneWidget);
-    expect(find.text('رقم الهاتف *'), findsOneWidget);
-    expect(find.text('البريد الإلكتروني (اختياري)'), findsOneWidget);
-    expect(find.text('كلمة المرور *'), findsOneWidget);
-    expect(find.text('تأكيد كلمة المرور *'), findsOneWidget);
-    expect(find.text('+962'), findsOneWidget);
-    expect(find.text('سجل دخولك'), findsOneWidget);
-  });
+      expect(find.text('إنشاء حساب جديد'), findsOneWidget);
+      expect(find.text('الاسم الكامل *'), findsOneWidget);
+      expect(find.text('رقم الهاتف (اختياري)'), findsOneWidget);
+      expect(find.text('البريد الإلكتروني (اختياري)'), findsOneWidget);
+      expect(
+        find.text('أدخل البريد الإلكتروني أو رقم الهاتف، أو كليهما'),
+        findsOneWidget,
+      );
+      expect(find.text('كلمة المرور *'), findsOneWidget);
+      expect(find.text('تأكيد كلمة المرور *'), findsOneWidget);
+      expect(find.text('+962'), findsOneWidget);
+      expect(find.text('سجل دخولك'), findsOneWidget);
+    },
+  );
 
   testWidgets('OTP panel submits all six digits through its callback', (
     tester,

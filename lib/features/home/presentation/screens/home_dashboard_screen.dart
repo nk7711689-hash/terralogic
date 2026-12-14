@@ -631,7 +631,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 isAr ? 'أخبار وأسعار السوق' : 'Market News & Prices',
                 style: const TextStyle(
                   color: TerraTheme.ink,
-                  fontSize: 17,
+                  fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -695,7 +695,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           )
         else
           SizedBox(
-            height: 214,
+            height: 200,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _marketNews.length,
@@ -762,7 +762,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               overflow: TextOverflow.fade,
               style: const TextStyle(
                 color: TerraTheme.ink,
-                fontSize: 13,
+                fontSize: 14,
                 height: 1.2,
                 fontWeight: FontWeight.w800,
               ),

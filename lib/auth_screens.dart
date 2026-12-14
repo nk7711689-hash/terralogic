@@ -35,16 +35,24 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<String> _resolveEmail(String identifier) async {
-    if (identifier.contains('@')) return identifier;
+    final trimmedIdentifier = identifier.trim();
+    if (trimmedIdentifier.contains('@')) {
+      return trimmedIdentifier.toLowerCase();
+    }
 
-    for (final phone in jordanPhoneLookupVariants(identifier)) {
+    for (final phone in jordanPhoneLookupVariants(trimmedIdentifier)) {
       final query = await FirebaseFirestore.instance
           .collection('users')
           .where('phone', isEqualTo: phone)
           .limit(1)
           .get();
       if (query.docs.isNotEmpty) {
-        return query.docs.first.data()['email']?.toString() ?? '';
+        return query.docs.first
+                .data()['email']
+                ?.toString()
+                .trim()
+                .toLowerCase() ??
+            '';
       }
     }
 
@@ -274,12 +282,12 @@ class _LoginScreenState extends State<LoginScreen> {
           : 'Login failed: ${e.message}';
       if (e.code == 'user-not-found') {
         message = isArabic
-            ? 'الحساب غير موجود، تأكد من رقم الهاتف'
-            : 'User not found';
+            ? 'الحساب غير موجود، تأكد من البريد الإلكتروني أو رقم الهاتف'
+            : 'Account not found. Check your email or phone number.';
       } else if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
         message = isArabic
-            ? 'كلمة المرور أو رقم الهاتف غير صحيح'
-            : 'Wrong password or phone number';
+            ? 'البريد الإلكتروني أو رقم الهاتف أو كلمة المرور غير صحيحة'
+            : 'Email, phone number, or password is incorrect.';
       } else if (e.code == 'invalid-email') {
         message = isArabic
             ? 'صيغة البريد الإلكتروني غير صحيحة'
@@ -347,8 +355,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             keyboardType: TextInputType.emailAddress,
                             decoration: InputDecoration(
                               labelText: isArabic
-                                  ? 'رقم الهاتف أو البريد الإلكتروني *'
-                                  : 'Phone number or email *',
+                                  ? 'البريد الإلكتروني أو رقم الهاتف *'
+                                  : 'Email address or phone number *',
                               prefixIcon: const Icon(
                                 Icons.contact_phone_outlined,
                               ),

@@ -6,8 +6,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/phone_number.dart';
+import 'package:terralogic/core/phone_auth_service.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/shared/widgets/terra_auth_visuals.dart';
+
+String? signUpContactValidationError({
+  required String phone,
+  required String email,
+  required bool isArabic,
+}) {
+  final hasPhone = phone.trim().isNotEmpty;
+  final hasEmail = email.trim().isNotEmpty;
+
+  if (!hasPhone && !hasEmail) {
+    return isArabic
+        ? 'أدخل البريد الإلكتروني أو رقم الهاتف على الأقل'
+        : 'Enter an email address or phone number.';
+  }
+  if (hasPhone && !PhoneAuthService.isValidPhoneNumber(phone.trim())) {
+    return isArabic ? 'أدخل رقم هاتف صحيحاً' : 'Enter a valid phone number.';
+  }
+  if (hasEmail &&
+      !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.trim())) {
+    return isArabic
+        ? 'أدخل بريداً إلكترونياً صحيحاً'
+        : 'Enter a valid email address.';
+  }
+  return null;
+}
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -51,8 +77,26 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final password = _password.text;
     final confirm = _confirm.text;
 
-    if (name.isEmpty || phone.isEmpty || password.isEmpty || confirm.isEmpty) {
-      _message(isAr ? 'أكمل جميع الحقول المطلوبة' : 'Complete all required fields');
+    if (name.isEmpty) {
+      _message(isAr ? 'أدخل الاسم الكامل' : 'Enter your full name.');
+      return;
+    }
+
+    final contactError = signUpContactValidationError(
+      phone: _phone.text,
+      email: emailAddress,
+      isArabic: isAr,
+    );
+    if (contactError != null) {
+      _message(contactError);
+      return;
+    }
+    if (password.isEmpty) {
+      _message(isAr ? 'أدخل كلمة المرور' : 'Enter a password.');
+      return;
+    }
+    if (confirm.isEmpty) {
+      _message(isAr ? 'أكد كلمة المرور' : 'Confirm your password.');
       return;
     }
     if (password != confirm) {
@@ -149,8 +193,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ],
                             decoration: InputDecoration(
                               labelText: isArabic
-                                  ? 'رقم الهاتف *'
-                                  : 'Phone number *',
+                                  ? 'رقم الهاتف (اختياري)'
+                                  : 'Phone number (optional)',
                               prefixIcon: SizedBox(
                                 width: 92,
                                 child: Directionality(
@@ -187,9 +231,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             _email,
                             isArabic
                                 ? 'البريد الإلكتروني (اختياري)'
-                                : 'Email (optional)',
+                                : 'Email address (optional)',
                             Icons.mail_outline_rounded,
                             keyboardType: TextInputType.emailAddress,
+                            helperText: isArabic
+                                ? 'أدخل البريد الإلكتروني أو رقم الهاتف، أو كليهما'
+                                : 'Enter an email address, phone number, or both.',
                           ),
                           const SizedBox(height: 12),
                           _field(
@@ -302,6 +349,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     bool obscure = false,
     TextInputType keyboardType = TextInputType.text,
     Widget? suffix,
+    String? helperText,
   }) {
     return TextField(
       controller: controller,
@@ -309,6 +357,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       keyboardType: keyboardType,
       decoration: InputDecoration(
         labelText: label,
+        helperText: helperText,
         prefixIcon: Icon(icon),
         suffixIcon: suffix,
       ),

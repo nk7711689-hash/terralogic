@@ -16,6 +16,7 @@ import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/features/ai_plant_doctor/data/plant_disease_service.dart';
+import 'package:terralogic/features/ai_plant_doctor/data/disease_guidance_service.dart';
 import 'package:terralogic/features/ai_plant_doctor/data/hybrid_smart_notes_service.dart';
 import 'package:terralogic/features/ai_plant_doctor/presentation/screens/diagnosis_detail_screen.dart';
 import 'package:terralogic/features/ai_plant_doctor/presentation/screens/diagnosis_history_card.dart';
@@ -1204,6 +1205,11 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
   String? _symptomAnalysisNote;
   String? _symptomGuidance;
   String? _customFertilizerAdvice;
+  String? _onlineDiseaseSummary;
+  String? _onlineFertilizerAdvice;
+  List<String>? _onlineTreatmentActions;
+  bool _diseaseGuidanceIsOnline = false;
+  int _diseaseGuidanceRequestId = 0;
 
   List<int> _inputShape = [1, 224, 224, 3];
   int _numClasses = 14;
@@ -1235,6 +1241,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
 
   @override
   void dispose() {
+    _diseaseGuidanceRequestId++;
     _notesController.dispose();
     _interpreter?.close();
     super.dispose();
@@ -1304,6 +1311,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       _symptomAnalysisNote = null;
       _symptomGuidance = null;
       _customFertilizerAdvice = null;
+      _clearDiseaseGuidance();
     });
 
     await _classifyAndDiagnose();
@@ -1324,7 +1332,39 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       _symptomAnalysisNote = null;
       _symptomGuidance = null;
       _customFertilizerAdvice = null;
+      _clearDiseaseGuidance();
       _notesController.clear();
+    });
+  }
+
+  void _clearDiseaseGuidance() {
+    _diseaseGuidanceRequestId++;
+    _onlineDiseaseSummary = null;
+    _onlineFertilizerAdvice = null;
+    _onlineTreatmentActions = null;
+    _diseaseGuidanceIsOnline = false;
+  }
+
+  void _requestDiseaseGuidance(String diseaseClass, bool isArabic) {
+    final requestId = ++_diseaseGuidanceRequestId;
+    unawaited(_loadDiseaseGuidance(diseaseClass, isArabic, requestId));
+  }
+
+  Future<void> _loadDiseaseGuidance(
+    String diseaseClass,
+    bool isArabic,
+    int requestId,
+  ) async {
+    final result = await const DiseaseGuidanceService().lookup(
+      diseaseClass,
+      isArabic: isArabic,
+    );
+    if (!mounted || requestId != _diseaseGuidanceRequestId) return;
+    setState(() {
+      _onlineDiseaseSummary = result.isOnline ? result.summary : null;
+      _onlineFertilizerAdvice = result.isOnline ? result.fertilizer : null;
+      _onlineTreatmentActions = result.isOnline ? result.treatments : null;
+      _diseaseGuidanceIsOnline = result.isOnline;
     });
   }
 
@@ -1730,6 +1770,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       _symptomAnalysisNote = null;
       _symptomGuidance = null;
       _customFertilizerAdvice = null;
+      _clearDiseaseGuidance();
     });
 
     try {
@@ -1867,6 +1908,13 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
           ? (isAr ? '$cropNameAr - $diseaseAr' : '$cropNameEn - $diseaseEn')
           : (isAr ? diseaseAr : diseaseEn);
       finalData['display_name'] = displayName;
+      finalData['model_label'] = PlantDiseaseService.formatDisplayName(
+        diseaseRawKey,
+      );
+      finalData['jordanian_common_name'] =
+          DiseaseGuidanceService.commonNameFor(diseaseRawKey, isArabic: isAr) ??
+          (isAr ? diseaseAr : diseaseEn);
+      _requestDiseaseGuidance(diseaseRawKey, isAr);
 
       String? customCategory;
       String? customAnalysis;
@@ -2121,6 +2169,48 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       return treatments.map((e) => '• $e').join('\r\n');
     }
     return treatments.toString();
+  }
+
+  Widget _buildDiseaseNameLabel({
+    required String label,
+    required String value,
+    required bool isArabic,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF6F8F6),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF718078),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: isArabic ? TextAlign.right : TextAlign.left,
+            style: const TextStyle(
+              color: Color(0xFF263B31),
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ======= حذف سجل تشخيص مع تأكيد =======
@@ -3043,10 +3133,9 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                _diseaseResult!['display_name'] ??
-                                    (isAr ? 'تشخيص نباتي' : 'Diagnosis Result'),
+                                isAr ? 'تشخيص النبات' : 'Plant diagnosis',
                                 style: const TextStyle(
-                                  fontSize: 18,
+                                  fontSize: 20,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF2E7D32),
                                 ),
@@ -3067,7 +3156,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                                 child: Text(
                                   '${isAr ? 'درجة النموذج' : 'Model score'}: ${(_confidence! * 100).toStringAsFixed(1)}%',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                     color: isLowConfidence
                                         ? Colors.orange.shade900
@@ -3079,23 +3168,104 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                         ),
                         const Divider(height: 24),
 
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _buildDiseaseNameLabel(
+                                label: isAr ? 'تصنيف النموذج' : 'Model label',
+                                value:
+                                    _diseaseResult!['model_label']
+                                        ?.toString() ??
+                                    '',
+                                isArabic: isAr,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _buildDiseaseNameLabel(
+                                label: isAr
+                                    ? 'الاسم المعروف في الأردن'
+                                    : 'Common name in Jordan',
+                                value:
+                                    _diseaseResult!['jordanian_common_name']
+                                        ?.toString() ??
+                                    '',
+                                isArabic: isAr,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: isAr
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _diseaseGuidanceIsOnline
+                                  ? const Color(0xFFE7F3EA)
+                                  : const Color(0xFFF0F3F0),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _diseaseGuidanceIsOnline
+                                      ? Icons.public_rounded
+                                      : Icons.offline_bolt_rounded,
+                                  size: 13,
+                                  color: _diseaseGuidanceIsOnline
+                                      ? TerraTheme.forest
+                                      : Colors.blueGrey.shade600,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _diseaseGuidanceIsOnline
+                                      ? (isAr
+                                            ? 'إرشادات مباشرة • ويكيبيديا'
+                                            : 'Online guidance • Wikipedia')
+                                      : (isAr
+                                            ? 'إرشادات محلية • متاحة دون اتصال'
+                                            : 'Local guidance • offline ready'),
+                                  style: TextStyle(
+                                    color: _diseaseGuidanceIsOnline
+                                        ? TerraTheme.forest
+                                        : Colors.blueGrey.shade700,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
                         Text(
                           isAr
                               ? '📖 الوصف والأعراض:'
                               : '📖 Disease Overview & Symptoms:',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                            fontSize: 17,
                             color: Colors.blueGrey,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          _diseaseResult!['description'] ??
-                              (isAr
-                                  ? 'لا يوجد وصف متاح.'
-                                  : 'No description available.'),
-                          style: const TextStyle(fontSize: 13, height: 1.4),
+                          _diseaseGuidanceIsOnline &&
+                                  _onlineDiseaseSummary != null
+                              ? _onlineDiseaseSummary!
+                              : _diseaseResult!['description'] ??
+                                    (isAr
+                                        ? 'لا يوجد وصف متاح.'
+                                        : 'No description available.'),
+                          style: const TextStyle(fontSize: 15, height: 1.5),
                         ),
                         const SizedBox(height: 16),
 
@@ -3254,11 +3424,11 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                                   const SizedBox(width: 6),
                                   Text(
                                     isAr
-                                        ? '🌱 السماد والتغذية الموصى بها:'
-                                        : '🌱 Recommended Fertilizer & Nutrition:',
+                                        ? 'السماد والتغذية الموصى بها:'
+                                        : 'Recommended Fertilizer & Nutrition:',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 14,
+                                      fontSize: 16,
                                       color: Color(0xFF2E7D32),
                                     ),
                                   ),
@@ -3266,16 +3436,17 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                _customFertilizerAdvice ??
+                                _onlineFertilizerAdvice ??
+                                    _customFertilizerAdvice ??
                                     (_diseaseResult!['fertilizer'] ??
                                         (isAr
                                             ? 'سماد متوازن NPK 20-20-20 لدعم حيوية النبات.'
                                             : 'Balanced NPK 20-20-20 to support vigor.')),
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                   color: Colors.green.shade900,
-                                  height: 1.4,
+                                  height: 1.5,
                                 ),
                               ),
                             ],
@@ -3283,23 +3454,44 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                         ),
                         const SizedBox(height: 16),
 
-                        Text(
-                          isAr
-                              ? '🛡️ الإجراءات العلاجية والمكافحة:'
-                              : '🛡️ Actionable Treatment & Care:',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: Colors.blueGrey,
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF7F9FA),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFD9E0E2)),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _formatTreatments(
-                            _diseaseResult!['treatments'],
-                            isAr,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr
+                                    ? '🛡️ الإجراءات العلاجية والمكافحة:'
+                                    : '🛡️ Actionable Treatment & Care:',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: Colors.blueGrey,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _formatTreatments(
+                                  _onlineTreatmentActions ??
+                                      _diseaseResult!['treatments'],
+                                  isAr,
+                                ),
+                                textAlign: isAr
+                                    ? TextAlign.right
+                                    : TextAlign.left,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  height: 1.55,
+                                ),
+                              ),
+                            ],
                           ),
-                          style: const TextStyle(fontSize: 13, height: 1.5),
                         ),
                       ],
                     ),
