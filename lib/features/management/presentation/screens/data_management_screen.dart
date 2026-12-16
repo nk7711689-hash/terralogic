@@ -39,9 +39,29 @@ class _DataManagementScreenState extends State<DataManagementScreen>
           .doc(user.uid)
           .get();
       if (userDoc.exists && mounted) {
+        final profile = userDoc.data() as Map<String, dynamic>;
+        final farmCode = profile['farm_code']?.toString() ?? '';
+        final role = profile['role']?.toString().toLowerCase();
+        final isManager = ['owner', 'manager', 'admin'].contains(role);
         setState(() {
-          currentFarmCode = userDoc['farm_code'];
+          currentFarmCode = farmCode;
         });
+        if (farmCode.isNotEmpty && isManager) {
+          try {
+            await FarmSessionService.syncFarmMembersToWorkers(farmCode);
+          } on FirebaseException catch (error) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  widget.isArabic
+                      ? 'تعذر تحديث قائمة أعضاء المزرعة: ${error.message ?? error.code}'
+                      : 'Could not sync farm members: ${error.message ?? error.code}',
+                ),
+              ),
+            );
+          }
+        }
       }
     }
   }
@@ -558,9 +578,9 @@ class _DataManagementScreenState extends State<DataManagementScreen>
     }
     final farmCode = FarmSessionService.currentFarmCode;
     final canViewFinancials = FarmSessionService.canViewFinancials;
-    return StreamBuilder<QuerySnapshot>(
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: farmCode.isEmpty
-          ? const Stream<QuerySnapshot>.empty()
+          ? const Stream<QuerySnapshot<Map<String, dynamic>>>.empty()
           : FirebaseFirestore.instance
                 .collection('workers')
                 .where('farm_code', isEqualTo: farmCode)
@@ -606,7 +626,9 @@ class _DataManagementScreenState extends State<DataManagementScreen>
           );
         }
 
-        final workersDocs = snapshot.hasData ? snapshot.data!.docs : [];
+        final workersDocs = snapshot.hasData
+            ? FarmSessionService.deduplicateWorkerDocuments(snapshot.data!.docs)
+            : <QueryDocumentSnapshot<Map<String, dynamic>>>[];
 
         if (workersDocs.isEmpty) {
           return Center(
@@ -644,9 +666,11 @@ class _DataManagementScreenState extends State<DataManagementScreen>
         int activeCount = 0;
         double totalPayroll = 0.0;
         for (var doc in workersDocs) {
-          var d = doc.data() as Map<String, dynamic>;
+          final d = doc.data();
           String s = d['status']?.toString() ?? 'نشط';
-          if (s == 'نشط' || s == 'Active') activeCount++;
+          if (s.toLowerCase() == 'نشط' || s.toLowerCase() == 'active') {
+            activeCount++;
+          }
           if (canViewFinancials) totalPayroll += _toDouble(d['salary']);
         }
 
@@ -658,7 +682,7 @@ class _DataManagementScreenState extends State<DataManagementScreen>
                 if (canViewFinancials)
                   Expanded(
                     child: _buildMetricCard(
-                      isAr ? "إجمالي العمال" : "Total Workers",
+                      isAr ? "إجمالي الفريق" : "Total Team",
                       "${workersDocs.length}",
                       Icons.badge_outlined,
                       const Color(0xFF2E7D32),
@@ -667,7 +691,7 @@ class _DataManagementScreenState extends State<DataManagementScreen>
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildMetricCard(
-                    isAr ? "العمال النشطين" : "Active Workers",
+                    isAr ? "أعضاء الفريق النشطين" : "Active Team Members",
                     "$activeCount",
                     Icons.how_to_reg_outlined,
                     Colors.teal,
@@ -688,19 +712,38 @@ class _DataManagementScreenState extends State<DataManagementScreen>
 
             ...workersDocs.asMap().entries.map((entry) {
               var doc = entry.value;
-              final data = doc.data() as Map<String, dynamic>;
+              final data = doc.data();
 
               final String name =
                   data['name']?.toString() ?? (isAr ? 'بدون اسم' : 'Unnamed');
               final String role =
                   data['role']?.toString() ??
                   (isAr ? 'عامل قطاف' : 'Harvester');
+              final roleLabel = isAr
+                  ? switch (role.toLowerCase()) {
+                      'manager' || 'admin' => 'مدير',
+                      'owner' => 'مالك',
+                      'worker' => 'عامل',
+                      _ => role,
+                    }
+                  : role;
               final String status =
                   data['status']?.toString() ?? (isAr ? 'نشط' : 'Active');
               final String salaryType =
                   data['salaryType']?.toString() ?? (isAr ? 'شهري' : 'Monthly');
               final double salary = _toDouble(data['salary']);
               final String notes = data['notes']?.toString() ?? '';
+              final contact = [
+                data['phone']?.toString().trim() ?? '',
+                data['email']?.toString().trim() ?? '',
+              ].where((value) => value.isNotEmpty).join(' · ');
+              final isActiveStatus = [
+                'نشط',
+                'active',
+              ].contains(status.toLowerCase());
+              final statusLabel = isActiveStatus
+                  ? (isAr ? 'نشط' : 'Active')
+                  : (isAr ? 'غير نشط' : 'Inactive');
 
               return Card(
                 elevation: 0,
@@ -728,34 +771,54 @@ class _DataManagementScreenState extends State<DataManagementScreen>
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
+                                Expanded(
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE8EAF6),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    roleLabel,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF3949AB),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color:
-                                        (status == "نشط" || status == "Active")
+                                    color: isActiveStatus
                                         ? const Color(0xFFE8F5E9)
                                         : Colors.grey.shade200,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
-                                    status,
+                                    statusLabel,
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
-                                      color:
-                                          (status == "نشط" ||
-                                              status == "Active")
+                                      color: isActiveStatus
                                           ? const Color(0xFF2E7D32)
                                           : Colors.grey.shade700,
                                     ),
@@ -766,20 +829,22 @@ class _DataManagementScreenState extends State<DataManagementScreen>
                             const SizedBox(height: 4),
                             if (canViewFinancials)
                               Text(
-                                "$role · ${isAr ? 'راتب' : 'Salary'} $salaryType: $salary JD",
-                                style: TextStyle(
-                                  color: Colors.grey.shade600,
-                                  fontSize: 12,
-                                ),
-                              )
-                            else
-                              Text(
-                                role,
+                                "${isAr ? 'راتب' : 'Salary'} $salaryType: $salary JD",
                                 style: TextStyle(
                                   color: Colors.grey.shade600,
                                   fontSize: 12,
                                 ),
                               ),
+                            if (contact.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                contact,
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -894,14 +959,25 @@ class _DataManagementScreenState extends State<DataManagementScreen>
     String notes,
     bool isAr,
   ) async {
-    final canDelete = FarmSessionService.isManager;
-
     if (action == 'details') {
       _showNotesDialog(name, notes);
     } else if (action == 'edit') {
-      _showEditCropBottomSheet(isAr, doc);
+      if (FarmSessionService.canEditCropDetails) {
+        _showEditCropBottomSheet(isAr, doc);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isAr
+                  ? 'لا تملك صلاحية تعديل بيانات المحاصيل.'
+                  : 'You do not have permission to edit crop details.',
+            ),
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+      }
     } else if (action == 'delete') {
-      if (!canDelete) {
+      if (!FarmSessionService.canDeleteFarmRecords) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -1733,10 +1809,28 @@ class _DataManagementScreenState extends State<DataManagementScreen>
 
     String selectedRole =
         data['role']?.toString() ?? (isAr ? 'عامل قطاف' : 'Harvester');
+    final storedStatus = data['status']?.toString() ?? '';
     String selectedStatus =
-        data['status']?.toString() ?? (isAr ? 'نشط' : 'Active');
+        ['active', 'نشط'].contains(storedStatus.toLowerCase())
+        ? (isAr ? 'نشط' : 'Active')
+        : ['inactive', 'غير نشط'].contains(storedStatus.toLowerCase())
+        ? (isAr ? 'غير نشط' : 'Inactive')
+        : storedStatus.isEmpty
+        ? (isAr ? 'نشط' : 'Active')
+        : storedStatus;
     String selectedSalaryType =
         data['salaryType']?.toString() ?? (isAr ? 'شهري' : 'Monthly');
+    final roleOptions = isAr
+        ? ['عامل قطاف', 'مشرف ري', 'سائق تراكتور', 'مهندس زراعي']
+        : [
+            'Harvester',
+            'Irrigation Supervisor',
+            'Tractor Driver',
+            'Agronomist',
+          ];
+    if (!roleOptions.contains(selectedRole)) {
+      roleOptions.insert(0, selectedRole);
+    }
 
     showModalBottomSheet(
       context: context,
@@ -1791,27 +1885,12 @@ class _DataManagementScreenState extends State<DataManagementScreen>
                   decoration: InputDecoration(
                     labelText: isAr ? 'الوظيفة' : 'Role',
                   ),
-                  items:
-                      (isAr
-                              ? [
-                                  'عامل قطاف',
-                                  'مشرف ري',
-                                  'سائق تراكتور',
-                                  'مهندس زراعي',
-                                ]
-                              : [
-                                  'Harvester',
-                                  'Irrigation Supervisor',
-                                  'Tractor Driver',
-                                  'Agronomist',
-                                ])
-                          .map(
-                            (role) => DropdownMenuItem(
-                              value: role,
-                              child: Text(role),
-                            ),
-                          )
-                          .toList(),
+                  items: roleOptions
+                      .map(
+                        (role) =>
+                            DropdownMenuItem(value: role, child: Text(role)),
+                      )
+                      .toList(),
                   onChanged: (val) => setModalState(() => selectedRole = val!),
                 ),
                 const SizedBox(height: 12),

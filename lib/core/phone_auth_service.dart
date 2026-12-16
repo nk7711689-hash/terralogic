@@ -23,7 +23,10 @@ class PhoneAuthService {
     final digits = normalizePhoneNumber(input).replaceAll(RegExp(r'\D'), '');
     final candidates = <String>{'phone_$digits@terralogic.app'};
     if (digits.startsWith('962')) {
-      candidates.add('phone_0${digits.substring(3)}@terralogic.app');
+      final nationalDigits = digits.substring(3);
+      candidates
+        ..add('phone_$nationalDigits@terralogic.app')
+        ..add('phone_0$nationalDigits@terralogic.app');
     }
     return candidates.toList();
   }

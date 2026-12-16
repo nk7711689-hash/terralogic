@@ -35,10 +35,20 @@ service cloud.firestore {
             in ['owner', 'manager', 'admin']);
     }
 
+    function isFarmSettingsManager(farmCode) {
+      return ownsFarm(farmCode) ||
+        (sameFarm(farmCode) && currentUser().role in ['owner', 'manager']);
+    }
+
     function canDeleteFarmData(farmCode) {
+      let farmData = get(/databases/$(database)/documents/farms/$(farmCode)).data;
+      let allowedUids = farmData.get('allow_worker_delete_uids', []);
       return sameFarm(farmCode) &&
         (isManager() ||
-          get(/databases/$(database)/documents/farms/$(farmCode)).data.allow_worker_delete == true);
+          (farmData.allow_worker_delete == true &&
+            (!(allowedUids is list) ||
+              allowedUids.size() == 0 ||
+              request.auth.uid in allowedUids)));
     }
 
     match /diagnosis_history/{diagnosisId} {
@@ -49,8 +59,19 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if signedIn() && request.auth.uid == userId;
-      allow create, update: if signedIn() && request.auth.uid == userId;
+      allow read: if signedIn() && request.auth.uid == userId ||
+        (signedIn() &&
+          resource.data.farm_code is string &&
+          currentUser().farm_code == resource.data.farm_code &&
+          isFarmManager(resource.data.farm_code));
+      allow create: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() &&
+        (request.auth.uid == userId ||
+          (resource.data.farm_code is string &&
+            isFarmSettingsManager(resource.data.farm_code) &&
+            !request.resource.data.keys().hasAny(['farm_code']) &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['farm_code', 'farm_name', 'role', 'updatedAt'])));
     }
 
     match /farms/{farmCode} {
@@ -59,11 +80,32 @@ service cloud.firestore {
         isFarmMember(farmCode);
       allow create: if signedIn() &&
         request.resource.data.owner_uid == request.auth.uid;
-      allow update: if ownsFarm(farmCode) || isManager();
+      allow update: if isFarmSettingsManager(farmCode);
+      allow delete: if ownsFarm(farmCode);
+    }
+
+    match /farm_code_registry/{code} {
+      allow get: if signedIn() &&
+        (!exists(/databases/$(database)/documents/farm_code_registry/$(code)) ||
+          isFarmSettingsManager(resource.data.farm_code));
+      allow list: if false;
+      allow create: if signedIn() &&
+        !exists(/databases/$(database)/documents/farm_code_registry/$(code)) &&
+        (isFarmSettingsManager(request.resource.data.farm_code) ||
+          getAfter(
+            /databases/$(database)/documents/farms/$(request.resource.data.farm_code)
+          ).data.owner_uid == request.auth.uid);
+      allow update: if isFarmSettingsManager(resource.data.farm_code) &&
+        request.resource.data.farm_code == resource.data.farm_code;
+      allow delete: if isFarmSettingsManager(resource.data.farm_code);
     }
 
     match /farm_members/{memberId} {
-      allow read: if signedIn() &&
+      allow get: if signedIn() &&
+        (memberId.matches('.*_' + request.auth.uid + '$') ||
+          resource.data.user_uid == request.auth.uid ||
+          isFarmMember(resource.data.farm_code));
+      allow list: if signedIn() &&
         (resource.data.user_uid == request.auth.uid ||
           isFarmMember(resource.data.farm_code));
       allow create: if signedIn() &&
@@ -72,23 +114,42 @@ service cloud.firestore {
           getAfter(
             /databases/$(database)/documents/users/$(request.auth.uid)
           ).data.farm_code == request.resource.data.farm_code);
-      allow update, delete: if ownsFarm(resource.data.farm_code);
+      allow update: if ownsFarm(resource.data.farm_code);
+      allow delete: if ownsFarm(resource.data.farm_code) ||
+        (signedIn() && resource.data.user_uid == request.auth.uid);
     }
 
     match /workers/{workerId} {
-      allow read: if sameFarm(resource.data.farm_code);
+      allow read: if sameFarm(resource.data.farm_code) ||
+        (signedIn() &&
+          isFarmMember(resource.data.farm_code) &&
+          (resource.data.uid == request.auth.uid ||
+            resource.data.user_id == request.auth.uid));
       allow create: if signedIn() &&
         (ownsFarm(request.resource.data.farm_code) ||
           getAfter(
             /databases/$(database)/documents/users/$(request.auth.uid)
           ).data.farm_code == request.resource.data.farm_code);
-      allow update, delete: if ownsFarm(resource.data.farm_code) || isManager();
+      allow update: if ownsFarm(resource.data.farm_code) ||
+        (sameFarm(resource.data.farm_code) && isManager()) ||
+        (signedIn() &&
+          sameFarm(resource.data.farm_code) &&
+          resource.data.uid == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'membership_status', 'updatedAt']));
+      allow delete: if ownsFarm(resource.data.farm_code) ||
+        (sameFarm(resource.data.farm_code) && isManager()) ||
+        (signedIn() &&
+          isFarmMember(resource.data.farm_code) &&
+          (resource.data.uid == request.auth.uid ||
+            resource.data.user_id == request.auth.uid));
     }
 
     match /notifications/{notificationId} {
       allow read: if signedIn() &&
         resource.data.recipient_uid == request.auth.uid &&
-        isFarmMember(resource.data.farm_code);
+        (isFarmMember(resource.data.farm_code) ||
+          sameFarm(resource.data.farm_code));
       allow create: if signedIn() &&
         isFarmMember(request.resource.data.farm_code) &&
         ((isFarmManager(request.resource.data.farm_code)) ||
@@ -96,7 +157,9 @@ service cloud.firestore {
             request.resource.data.type in ['frost', 'weather', 'diagnosis', 'harvest', 'general']) ||
           (request.resource.data.type in ['security', 'member'] &&
             get(/databases/$(database)/documents/farm_members/$(request.resource.data.farm_code + '_' + request.resource.data.recipient_uid)).data.role
-              in ['owner', 'manager', 'admin']));
+              in ['owner', 'manager', 'admin']) ||
+          (request.resource.data.type in ['frost', 'weather', 'diagnosis', 'task'] &&
+            request.resource.data.sender_uid == request.auth.uid));
       allow update: if signedIn() &&
         resource.data.recipient_uid == request.auth.uid &&
         request.resource.data.recipient_uid == resource.data.recipient_uid &&

@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'core/phone_number.dart';
+import 'core/phone_auth_service.dart';
+import 'core/farm_session_service.dart';
 import 'core/language_controller.dart';
 import 'core/notification_service.dart';
 import 'core/terra_theme.dart';
@@ -34,28 +35,31 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<String> _resolveEmail(String identifier) async {
+  Future<List<String>> _resolveEmailCandidates(String identifier) async {
     final trimmedIdentifier = identifier.trim();
     if (trimmedIdentifier.contains('@')) {
-      return trimmedIdentifier.toLowerCase();
+      return [trimmedIdentifier.toLowerCase()];
     }
 
-    for (final phone in jordanPhoneLookupVariants(trimmedIdentifier)) {
-      final query = await FirebaseFirestore.instance
-          .collection('users')
-          .where('phone', isEqualTo: phone)
-          .limit(1)
-          .get();
-      if (query.docs.isNotEmpty) {
-        return query.docs.first
-                .data()['email']
-                ?.toString()
-                .trim()
-                .toLowerCase() ??
-            '';
-      }
+    if (!PhoneAuthService.isValidPhoneNumber(trimmedIdentifier)) {
+      throw FirebaseAuthException(
+        code: 'invalid-phone-number',
+        message: 'Enter a valid phone number.',
+      );
     }
 
+    final profileEmail = await FarmSessionService.findAuthEmailForPhone(
+      trimmedIdentifier,
+    );
+    return {
+      if (profileEmail != null) profileEmail,
+      ...PhoneAuthService.legacyEmailCandidatesForPhone(trimmedIdentifier),
+    }.toList();
+  }
+
+  Future<String> _resolveEmail(String identifier) async {
+    final candidates = await _resolveEmailCandidates(identifier);
+    if (candidates.isNotEmpty) return candidates.first;
     throw FirebaseAuthException(
       code: 'user-not-found',
       message: 'Phone number is not registered.',
@@ -71,6 +75,17 @@ class _LoginScreenState extends State<LoginScreen> {
             isArabic
                 ? 'أدخل رقم الهاتف أو البريد الإلكتروني أولاً'
                 : 'Enter your phone or email first',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!identifier.contains('@') &&
+        !PhoneAuthService.isValidPhoneNumber(identifier)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic ? 'أدخل رقم هاتف صحيحاً' : 'Enter a valid phone number.',
           ),
         ),
       );
@@ -149,14 +164,42 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
+    if (!identifier.contains('@') &&
+        !PhoneAuthService.isValidPhoneNumber(identifier)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic ? 'أدخل رقم هاتف صحيحاً' : 'Enter a valid phone number.',
+          ),
+          backgroundColor: Colors.orange.shade800,
+        ),
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
 
     try {
-      final resolvedEmail = await _resolveEmail(identifier);
-
-      UserCredential userCredential = await FirebaseAuth.instance
-          .signInWithEmailAndPassword(email: resolvedEmail, password: password);
+      final emailCandidates = await _resolveEmailCandidates(identifier);
+      UserCredential? userCredential;
+      FirebaseAuthException? accountNotFound;
+      for (final email in emailCandidates) {
+        try {
+          userCredential = await FirebaseAuth.instance
+              .signInWithEmailAndPassword(email: email, password: password);
+          break;
+        } on FirebaseAuthException catch (error) {
+          if (error.code != 'user-not-found') rethrow;
+          accountNotFound = error;
+        }
+      }
+      if (userCredential == null) {
+        throw accountNotFound ??
+            FirebaseAuthException(
+              code: 'user-not-found',
+              message: 'Phone number is not registered.',
+            );
+      }
 
       final user = userCredential.user;
       if (user != null) {
@@ -223,40 +266,73 @@ class _LoginScreenState extends State<LoginScreen> {
 
           final farmCode = selectedFarm.id;
           final farmData = selectedFarm.data() ?? <String, dynamic>{};
-          final name = uData['name'] ?? 'مستخدم';
-          await FirebaseFirestore.instance
+          final name = uData['name']?.toString() ?? 'مستخدم';
+          final phone = uData['phone']?.toString() ?? '';
+          final email = uData['email']?.toString() ?? user.email ?? '';
+          final profileReference = FirebaseFirestore.instance
               .collection('users')
-              .doc(user.uid)
-              .set({
-                'farm_code': farmCode,
-                'farm_name': farmData['farm_name'] ?? '',
-                'role': selectedRole,
-              }, SetOptions(merge: true));
-          await FirebaseFirestore.instance
+              .doc(user.uid);
+          final membershipReference = FirebaseFirestore.instance
               .collection('farm_members')
-              .doc('${farmCode}_${user.uid}')
-              .set({
+              .doc('${farmCode}_${user.uid}');
+          var isFirstFarmJoin = false;
+          await FirebaseFirestore.instance.runTransaction((transaction) async {
+            final membership = await transaction.get(membershipReference);
+            isFirstFarmJoin = !membership.exists;
+            transaction.set(profileReference, {
+              'farm_code': farmCode,
+              'farm_name': farmData['farm_name'] ?? '',
+              'role': selectedRole,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+            if (!membership.exists) {
+              transaction.set(membershipReference, {
                 'farm_code': farmCode,
                 'user_uid': user.uid,
+                'uid': user.uid,
                 'role': selectedRole,
+                'name': name,
+                'phone': phone,
+                'email': email,
+                'joined_at': FieldValue.serverTimestamp(),
                 'last_used_at': FieldValue.serverTimestamp(),
-              }, SetOptions(merge: true));
-          if (selectedRole == 'worker') {
-            await FirebaseFirestore.instance
-                .collection('workers')
-                .doc('${farmCode}_${user.uid}')
-                .set({
-                  'uid': user.uid,
-                  'name': name,
-                  'phone': uData['phone'] ?? '',
-                  'role': 'worker',
-                  'salary': 0,
-                  'farm_code': farmCode,
-                  'status': 'Active',
-                  'updatedAt': FieldValue.serverTimestamp(),
-                }, SetOptions(merge: true));
+              });
+            }
+          });
+          await FarmSessionService.upsertFarmMemberWorker(
+            farmCode: farmCode,
+            uid: user.uid,
+            role: selectedRole,
+            profile: {
+              ...uData,
+              'uid': user.uid,
+              'user_id': user.uid,
+              'name': name,
+              'phone': phone,
+              'email': email,
+            },
+          );
+          if (isFirstFarmJoin) {
+            try {
+              await FarmNotificationService.notifyMemberJoined(
+                name,
+                selectedRole,
+                farmCode,
+              );
+            } catch (_) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      isArabic
+                          ? 'تم الانضمام، لكن تعذر إرسال إشعار الفريق.'
+                          : 'Joined successfully, but the team notification failed.',
+                    ),
+                  ),
+                );
+              }
+            }
           }
-          FarmNotificationService.notifyUserLogin(name, selectedRole, farmCode);
         } else {
           await FirebaseFirestore.instance
               .collection('users')

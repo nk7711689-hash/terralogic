@@ -13,12 +13,14 @@ class MyFarmsScreen extends StatelessWidget {
     BuildContext context,
     String farmCode,
     String role,
+    String farmName,
   ) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     try {
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'farm_code': farmCode,
+        'farm_name': farmName,
         'role': role,
       }, SetOptions(merge: true));
       if (context.mounted) Navigator.pop(context);
@@ -117,7 +119,7 @@ class MyFarmsScreen extends StatelessWidget {
                               )
                             : TextButton(
                                 onPressed: () =>
-                                    _selectFarm(context, farmCode, role),
+                                    _selectFarm(context, farmCode, role, name),
                                 child: Text(isAr ? 'اختيار' : 'Select'),
                               ),
                       ),

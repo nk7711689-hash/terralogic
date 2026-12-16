@@ -296,7 +296,6 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
   Widget _buildArticleDetails(Map<String, String> article, bool isArabic) {
     final title = article['title']?.trim() ?? '';
     final source = article['source']?.trim() ?? '';
-    final description = _articleDescription(article);
     final category = (article['category'] ?? article['market_tag'] ?? '')
         .trim();
     final articleUrl = _validExternalUrl(article['link']);
@@ -391,30 +390,8 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            Text(
-              isArabic ? 'ملخص الخبر' : 'Article summary',
-              style: const TextStyle(
-                color: Color(0xFF173D32),
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              description.isEmpty
-                  ? (isArabic
-                        ? 'لا يتوفر ملخص لهذا الخبر من المصدر.'
-                        : 'No summary was provided by the source.')
-                  : description,
-              style: const TextStyle(
-                color: Color(0xFF40574E),
-                fontSize: 14,
-                height: 1.6,
-              ),
-            ),
             if (externalUrl != null) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -441,7 +418,9 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
   }
 
   Widget _articleImage(Map<String, String> article, {required double height}) {
-    final imageUrl = _validExternalUrl(article['image_url']);
+    final imageUrl =
+        _validExternalUrl(article['image_url']) ??
+        _validExternalUrl(article['imageUrl']);
     return ClipRRect(
       borderRadius: BorderRadius.circular(13),
       child: SizedBox(
@@ -468,13 +447,13 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
     );
   }
 
-  Widget _imageFallback() => Container(
-    color: const Color(0xFFE8F4E9),
-    alignment: Alignment.center,
-    child: const Icon(
-      Icons.article_outlined,
-      color: Color(0xFF134E26),
-      size: 32,
+  Widget _imageFallback() => Image.asset(
+    'assets/images/news_fallback.jpeg',
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => Container(
+      color: const Color(0xFFEAF3EC),
+      alignment: Alignment.center,
+      child: const Icon(Icons.eco_rounded, color: TerraTheme.forest, size: 23),
     ),
   );
 

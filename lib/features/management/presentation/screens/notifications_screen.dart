@@ -236,6 +236,9 @@ class NotificationsScreen extends StatelessWidget {
     } else if (type == 'harvest') {
       icon = Icons.agriculture_rounded;
       iconColor = Colors.amber.shade800;
+    } else if (type == 'task') {
+      icon = Icons.task_alt_rounded;
+      iconColor = Colors.teal.shade700;
     }
 
     return Card(

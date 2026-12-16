@@ -9,18 +9,41 @@ import 'package:terralogic/signup_screen.dart';
 void main() {
   setUp(() => AppLanguage.setLanguage(true));
 
-  test(
-    'normalizes Jordanian phone numbers and keeps legacy lookup formats',
-    () {
-      expect(normalizeJordanPhoneNumber('079 123 4567'), '+962791234567');
-      expect(normalizeJordanPhoneNumber('+962 79 123 4567'), '+962791234567');
-      expect(jordanPhoneLookupVariants('079 123 4567'), [
-        '079 123 4567',
-        '+962791234567',
-        '0791234567',
-      ]);
-    },
-  );
+  test('normalizes common Jordanian phone formats to one canonical number', () {
+    expect(normalizeJordanPhoneNumber('079 123 4567'), '+962791234567');
+    expect(normalizeJordanPhoneNumber('+962 79 123 4567'), '+962791234567');
+    expect(normalizeJordanPhoneNumber('7-9123-4567'), '+962791234567');
+    expect(normalizeJordanPhoneNumber('962 7 9123 4567'), '+962791234567');
+    expect(jordanPhoneLookupVariants('079 123 4567'), [
+      '+962791234567',
+      '962791234567',
+      '791234567',
+      '0791234567',
+      '079 123 4567',
+    ]);
+    expect(jordanPhoneKey('7-9123-4567'), '962791234567');
+  });
+
+  test('matches phone numbers against profile and legacy auth identifiers', () {
+    expect(
+      matchesJordanPhoneAccount(
+        phoneNumber: '7 9123 4567',
+        profilePhone: '079-123-4567',
+      ),
+      isTrue,
+    );
+    expect(
+      matchesJordanPhoneAccount(
+        phoneNumber: '+962791234567',
+        authEmail: 'phone_0791234567@terralogic.app',
+      ),
+      isTrue,
+    );
+    expect(
+      jordanPhoneAuthEmail('07 9123-4567'),
+      'phone_962791234567@terralogic.app',
+    );
+  });
 
   test('accepts email, phone, or both as sign-up contact methods', () {
     expect(

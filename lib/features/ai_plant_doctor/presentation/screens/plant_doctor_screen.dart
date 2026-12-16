@@ -2220,9 +2220,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     bool isAr,
     String diseaseName,
   ) async {
-    final canDelete =
-        FarmSessionService.isManager ||
-        FarmSessionService.allowWorkerDelete.value;
+    final canDelete = FarmSessionService.canDeleteFarmRecords;
     if (!canDelete) {
       if (ctx.mounted) {
         ScaffoldMessenger.of(ctx).showSnackBar(
@@ -2418,9 +2416,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
         )
         .snapshots();
     // تحديد صلاحية الحذف: المالك والمدير والآدمن فقط
-    final canDelete =
-        FarmSessionService.isManager ||
-        FarmSessionService.allowWorkerDelete.value;
+    final canDelete = FarmSessionService.canDeleteFarmRecords;
 
     showModalBottomSheet(
       context: ctx,

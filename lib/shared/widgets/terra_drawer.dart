@@ -7,12 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:terralogic/core/cloudinary_service.dart';
 import 'package:terralogic/core/farm_session_service.dart';
-import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/account_settings_screen.dart';
-import 'package:terralogic/my_farms_screen.dart';
+import 'package:terralogic/auth_screens.dart';
+import 'package:terralogic/general_settings_screen.dart';
 import 'package:terralogic/features/management/presentation/screens/farm_settings_screen.dart';
-import 'package:terralogic/features/management/presentation/screens/notifications_screen.dart';
 
 class TerraDrawer extends StatefulWidget {
   final bool isArabic;
@@ -27,26 +26,35 @@ class TerraDrawer extends StatefulWidget {
 class _TerraDrawerState extends State<TerraDrawer> {
   final ImagePicker _imagePicker = ImagePicker();
   bool _isUploadingImage = false;
+  bool _isEnteringFarm = false;
+  String? _selectedFarmCode;
+  String? _farmOptionsKey;
+  Future<List<_FarmChoice>>? _farmOptionsFuture;
 
   @override
   Widget build(BuildContext context) {
     final isAr = widget.isArabic;
     final profile = FarmSessionService.currentUserProfile.value;
-    final farm = FarmSessionService.currentFarmData.value;
-    final farmName =
-        farm?['farm_name']?.toString() ??
-        (isAr ? 'مزرعتي الذكية' : 'Smart Farm');
-    final name =
-        profile?['name']?.toString() ??
-        (isAr ? 'مستخدم TerraLogic' : 'TerraLogic user');
-    final photoUrl = profile?['photo_url']?.toString() ?? '';
-    final isManager = FarmSessionService.isManager;
-    final isSignedIn = FirebaseAuth.instance.currentUser != null;
+    final user = FirebaseAuth.instance.currentUser;
+    final isSignedIn = user != null;
+    final hasFarm =
+        isSignedIn && FarmSessionService.currentFarmCode.trim().isNotEmpty;
+    final farmName = hasFarm
+        ? (FarmSessionService.currentFarmData.value?['farm_name']?.toString() ??
+              profile?['farm_name']?.toString() ??
+              '')
+        : '';
+    final name = isSignedIn
+        ? (profile?['name']?.toString() ?? user.displayName ?? '')
+        : (isAr ? '---' : '...');
+    final photoUrl = isSignedIn
+        ? (profile?['photo_url']?.toString() ?? '')
+        : '';
     final phone = profile?['phone']?.toString().trim().isNotEmpty == true
         ? profile!['phone'].toString()
-        : FirebaseAuth.instance.currentUser?.phoneNumber ??
-              FirebaseAuth.instance.currentUser?.email ??
-              '';
+        : user?.phoneNumber ?? '';
+    final email = user?.email ?? profile?['email']?.toString() ?? '';
+    final contact = phone.isNotEmpty ? phone : email;
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -60,10 +68,9 @@ class _TerraDrawerState extends State<TerraDrawer> {
                   padding: EdgeInsets.zero,
                   children: [
                     InkWell(
-                      onTap: () => _runAuthenticated(
-                        isAr,
-                        () => _chooseProfileImage(isAr),
-                      ),
+                      onTap: isSignedIn
+                          ? () => _chooseProfileImage(isAr)
+                          : null,
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(24, 26, 24, 22),
@@ -82,23 +89,23 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                   alignment: Alignment.bottomRight,
                                   children: [
                                     CircleAvatar(
-                                      radius: 32,
+                                      radius: 36,
                                       backgroundColor: TerraTheme.sage,
                                       child: ClipOval(
                                         child: photoUrl.isEmpty
                                             ? const SizedBox(
-                                                width: 64,
-                                                height: 64,
+                                                width: 72,
+                                                height: 72,
                                                 child: Icon(
                                                   Icons.person_rounded,
-                                                  size: 34,
+                                                  size: 38,
                                                   color: TerraTheme.forest,
                                                 ),
                                               )
                                             : Image.network(
                                                 photoUrl,
-                                                width: 64,
-                                                height: 64,
+                                                width: 72,
+                                                height: 72,
                                                 fit: BoxFit.cover,
                                                 loadingBuilder:
                                                     (context, child, progress) {
@@ -106,8 +113,8 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                                         return child;
                                                       }
                                                       return const SizedBox(
-                                                        width: 64,
-                                                        height: 64,
+                                                        width: 72,
+                                                        height: 72,
                                                         child: Center(
                                                           child:
                                                               CircularProgressIndicator(
@@ -125,11 +132,11 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                                       error,
                                                       stack,
                                                     ) => const SizedBox(
-                                                      width: 64,
-                                                      height: 64,
+                                                      width: 72,
+                                                      height: 72,
                                                       child: Icon(
                                                         Icons.person_rounded,
-                                                        size: 34,
+                                                        size: 38,
                                                         color:
                                                             TerraTheme.forest,
                                                       ),
@@ -176,10 +183,10 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                           fontSize: 15,
                                         ),
                                       ),
-                                      if (phone.isNotEmpty) ...[
+                                      if (contact.isNotEmpty) ...[
                                         const SizedBox(height: 4),
                                         Text(
-                                          phone,
+                                          contact,
                                           textAlign: TextAlign.right,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
@@ -189,127 +196,117 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                           ),
                                         ),
                                       ],
-                                      const SizedBox(height: 7),
-                                      Align(
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child: _roleBadge(isAr),
-                                      ),
+                                      if (hasFarm &&
+                                          farmName.trim().isNotEmpty) ...[
+                                        const SizedBox(height: 7),
+                                        Text(
+                                          farmName,
+                                          textAlign: TextAlign.right,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: TerraTheme.ink,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                      if (hasFarm) ...[
+                                        const SizedBox(height: 7),
+                                        Align(
+                                          alignment:
+                                              AlignmentDirectional.centerEnd,
+                                          child: _roleBadge(isAr),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Text(
-                                farmName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: TerraTheme.ink,
-                                  fontSize: 13,
+                            if (isSignedIn) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                isAr
+                                    ? 'اضغط على الصورة لتغييرها'
+                                    : 'Tap the photo to change it',
+                                style: TextStyle(
+                                  color: Colors.blueGrey.shade500,
+                                  fontSize: 10,
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              isAr
-                                  ? 'اضغط على الصورة لتغييرها'
-                                  : 'Tap the photo to change it',
-                              style: TextStyle(
-                                color: Colors.blueGrey.shade500,
-                                fontSize: 10,
-                              ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
                     ),
-                    _item(
-                      context,
-                      Icons.person_outline_rounded,
-                      isAr
-                          ? 'بيانات الحساب الشخصي'
-                          : 'Personal account details',
-                      () => _runAuthenticated(
-                        isAr,
+                    if (isSignedIn && !hasFarm) _buildFarmSelector(isAr, user),
+                    if (isSignedIn) ...[
+                      _sectionTitle(isAr ? 'الحساب' : 'Account'),
+                      _item(
+                        context,
+                        Icons.manage_accounts_outlined,
+                        isAr ? 'إعدادات الحساب' : 'Account settings',
                         () => _open(
                           context,
                           AccountSettingsScreen(isArabic: isAr),
                         ),
                       ),
-                    ),
-                    _item(
-                      context,
-                      Icons.agriculture_outlined,
-                      isAr ? 'المزارع المنضم إليها' : 'Joined farms',
-                      () => _runAuthenticated(
-                        isAr,
-                        () => _open(context, MyFarmsScreen(isArabic: isAr)),
-                      ),
-                    ),
-                    if (isManager && isSignedIn) ...[
+                    ],
+                    _buildGeneralSettings(isAr),
+                    if (isSignedIn && FarmSessionService.canManageFarmSettings)
                       _item(
                         context,
                         Icons.admin_panel_settings_outlined,
-                        isAr
-                            ? 'إعدادات المزرعة والصلاحيات'
-                            : 'Permissions & farm management',
-                        () {
-                          if (!isSignedIn) {
-                            _showLoginRequired(context, isAr);
-                            return;
-                          }
-                          _open(context, FarmSettingsScreen(isArabic: isAr));
-                        },
-                      ),
-                    ],
-                    _item(
-                      context,
-                      Icons.notifications_none_rounded,
-                      isAr ? 'الإشعارات' : 'Notifications',
-                      () => _runAuthenticated(
-                        isAr,
+                        isAr ? 'إعدادات المزرعة' : 'Farm settings',
                         () =>
-                            _open(context, NotificationsScreen(isArabic: isAr)),
+                            _open(context, FarmSettingsScreen(isArabic: isAr)),
                       ),
-                    ),
-                    _buildGeneralSettings(isAr, isSignedIn),
-                    _item(
-                      context,
-                      Icons.help_outline_rounded,
-                      isAr ? 'الدعم والمساعدة' : 'Support',
-                      () => _showSupport(context, isAr),
-                    ),
-                    _item(
-                      context,
-                      Icons.privacy_tip_outlined,
-                      isAr ? 'سياسة الخصوصية' : 'Privacy policy',
-                      () => _showInfo(context, isAr, true),
-                    ),
-                    _item(
-                      context,
-                      Icons.info_outline_rounded,
-                      isAr ? 'عن التطبيق' : 'About the app',
-                      () => _showInfo(context, isAr, false),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
-                      child: Text(
-                        'TerraLogic  •  1.0',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.blueGrey.shade400,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
+              const Divider(height: 1),
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: const Icon(
+                  Icons.info_outline_rounded,
+                  color: TerraTheme.forest,
+                ),
+                title: Text(
+                  isAr ? 'عن التطبيق' : 'About',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: TerraTheme.ink,
+                  ),
+                ),
+                subtitle: const Text('TerraLogic · v1.0.0'),
+                onTap: () => showAboutDialog(
+                  context: context,
+                  applicationName: 'TerraLogic',
+                  applicationVersion: 'v1.0.0',
+                ),
+              ),
+              if (!isSignedIn)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LoginScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.login_rounded),
+                      label: Text(isAr ? 'تسجيل الدخول' : 'Log in'),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -317,58 +314,249 @@ class _TerraDrawerState extends State<TerraDrawer> {
     );
   }
 
-  Widget _buildGeneralSettings(bool isAr, bool isSignedIn) {
-    final hasFarm = FarmSessionService.currentFarmCode.trim().isNotEmpty;
-    return ExpansionTile(
-      tilePadding: const EdgeInsets.symmetric(horizontal: 24),
-      childrenPadding: const EdgeInsets.only(bottom: 6),
-      leading: const Icon(Icons.settings_outlined, color: TerraTheme.forest),
-      title: Text(
-        isAr ? 'الإعدادات العامة' : 'General settings',
-        style: const TextStyle(
-          fontWeight: FontWeight.w600,
-          color: TerraTheme.ink,
-        ),
-      ),
-      children: [
-        SwitchListTile(
-          contentPadding: const EdgeInsetsDirectional.only(start: 52, end: 24),
-          secondary: const Icon(
-            Icons.dark_mode_outlined,
-            color: TerraTheme.forest,
-          ),
-          title: Text(isAr ? 'المظهر الداكن' : 'Dark appearance'),
-          value: TerraTheme.isDarkMode.value,
-          onChanged: (value) => TerraTheme.isDarkMode.value = value,
-        ),
-        _item(
-          context,
-          Icons.translate_rounded,
-          isAr ? 'تبديل اللغة' : 'Switch language',
-          () {
-            AppLanguage.toggleLanguage();
-            Navigator.pop(context);
+  Widget _buildFarmSelector(bool isAr, User user) {
+    final memberships = FirebaseFirestore.instance
+        .collection('farm_members')
+        .where('user_uid', isEqualTo: user.uid)
+        .snapshots();
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: memberships,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return ListTile(
+            dense: true,
+            leading: const Icon(Icons.error_outline, color: Colors.redAccent),
+            title: Text(
+              isAr ? 'تعذر تحميل المزارع' : 'Could not load farms',
+              style: const TextStyle(fontSize: 13),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const ListTile(
+            dense: true,
+            leading: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
+
+        final membershipsByCode =
+            <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+        for (final membership in snapshot.data!.docs) {
+          final code = membership.data()['farm_code']?.toString().trim() ?? '';
+          if (code.isNotEmpty) {
+            membershipsByCode.putIfAbsent(code, () => membership);
+          }
+        }
+        final farmMemberships = membershipsByCode.values.toList();
+        if (farmMemberships.isEmpty) {
+          return Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(24, 10, 24, 4),
+            child: Text(
+              isAr ? 'لا توجد مزارع منضم إليها' : 'No joined farms',
+              style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 13),
+            ),
+          );
+        }
+
+        final key = farmMemberships.map((membership) {
+          final data = membership.data();
+          return '${data['farm_code']}:${data['role']}:${data['farm_name']}';
+        }).toList()..sort();
+        final optionsKey = key.join('|');
+        if (_farmOptionsKey != optionsKey) {
+          _farmOptionsKey = optionsKey;
+          _farmOptionsFuture = _loadFarmChoices(farmMemberships);
+        }
+
+        return FutureBuilder<List<_FarmChoice>>(
+          future: _farmOptionsFuture,
+          builder: (context, farmSnapshot) {
+            if (farmSnapshot.hasError) {
+              return ListTile(
+                dense: true,
+                leading: const Icon(
+                  Icons.error_outline,
+                  color: Colors.redAccent,
+                ),
+                title: Text(
+                  isAr
+                      ? 'تعذر تحميل أسماء المزارع'
+                      : 'Could not load farm names',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              );
+            }
+            final choices = farmSnapshot.data;
+            if (choices == null) {
+              return const ListTile(
+                dense: true,
+                leading: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              );
+            }
+            final selectedCode =
+                choices.any((choice) => choice.code == _selectedFarmCode)
+                ? _selectedFarmCode
+                : null;
+
+            return Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedCode,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      hint: Text(
+                        isAr ? 'اختر المزرعة' : 'Choose a farm',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      items: choices
+                          .map(
+                            (choice) => DropdownMenuItem<String>(
+                              value: choice.code,
+                              child: Text(
+                                choice.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (code) =>
+                          setState(() => _selectedFarmCode = code),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: selectedCode == null || _isEnteringFarm
+                        ? null
+                        : () => _enterFarm(
+                            isAr,
+                            choices.firstWhere(
+                              (choice) => choice.code == selectedCode,
+                            ),
+                          ),
+                    child: _isEnteringFarm
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(isAr ? 'دخول' : 'Enter'),
+                  ),
+                ],
+              ),
+            );
           },
-        ),
-        if (isSignedIn && hasFarm)
-          _item(
-            context,
-            Icons.logout_outlined,
-            isAr ? 'مغادرة المزرعة الحالية' : 'Leave current farm',
-            () => _confirmLeaveFarm(context, isAr),
-            color: Colors.orange.shade800,
-          ),
-        if (isSignedIn)
-          _item(
-            context,
-            Icons.logout_rounded,
-            isAr ? 'تسجيل الخروج من الحساب' : 'Log out of account',
-            () => _confirmLogout(context, isAr),
-            color: Colors.red.shade700,
-          ),
-      ],
+        );
+      },
     );
   }
+
+  Future<List<_FarmChoice>> _loadFarmChoices(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> memberships,
+  ) async {
+    return Future.wait(
+      memberships.map((membership) async {
+        final data = membership.data();
+        final code = data['farm_code']?.toString().trim() ?? '';
+        final farm = await FirebaseFirestore.instance
+            .collection('farms')
+            .doc(code)
+            .get();
+        final farmData = farm.data() ?? const <String, dynamic>{};
+        return _FarmChoice(
+          code: code,
+          name: farmData['farm_name']?.toString().trim().isNotEmpty == true
+              ? farmData['farm_name'].toString()
+              : data['farm_name']?.toString().trim().isNotEmpty == true
+              ? data['farm_name'].toString()
+              : code,
+          role: data['role']?.toString() ?? 'worker',
+        );
+      }),
+    );
+  }
+
+  Future<void> _enterFarm(bool isAr, _FarmChoice farm) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _isEnteringFarm) return;
+
+    setState(() => _isEnteringFarm = true);
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'farm_code': farm.code,
+        'farm_name': farm.name,
+        'role': farm.role,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      final updated =
+          Map<String, dynamic>.from(
+              FarmSessionService.currentUserProfile.value ??
+                  <String, dynamic>{},
+            )
+            ..['farm_code'] = farm.code
+            ..['farm_name'] = farm.name
+            ..['role'] = farm.role;
+      FarmSessionService.currentUserProfile.value = updated;
+      if (mounted) Navigator.pop(context);
+    } on FirebaseException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isAr ? 'تعذر دخول المزرعة.' : 'Could not enter the farm.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isEnteringFarm = false);
+    }
+  }
+
+  Widget _buildGeneralSettings(bool isAr) {
+    return _item(
+      context,
+      Icons.settings_outlined,
+      isAr ? 'الإعدادات العامة' : 'General settings',
+      () => _open(context, GeneralSettingsScreen(isArabic: isAr)),
+    );
+  }
+
+  Widget _sectionTitle(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 16, 22, 6),
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: TerraTheme.forest,
+        fontWeight: FontWeight.w800,
+        fontSize: 14,
+      ),
+    ),
+  );
 
   Widget _roleBadge(bool isAr) {
     final role = FarmSessionService.currentUserProfile.value?['role']
@@ -418,146 +606,6 @@ class _TerraDrawerState extends State<TerraDrawer> {
   void _open(BuildContext context, Widget screen) {
     Navigator.pop(context);
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-  }
-
-  void _runAuthenticated(bool isAr, VoidCallback action) {
-    if (FirebaseAuth.instance.currentUser == null) {
-      _showLoginRequired(context, isAr);
-      return;
-    }
-    action();
-  }
-
-  void _showLoginRequired(BuildContext context, bool isAr) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isAr ? 'تسجيل الدخول مطلوب' : 'Login required'),
-        content: Text(isAr ? 'سجل الدخول للمتابعة' : 'Log in to continue'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(isAr ? 'إغلاق' : 'Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmLogout(BuildContext context, bool isAr) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isAr ? 'تسجيل الخروج' : 'Log out'),
-        content: Text(
-          isAr
-              ? 'هل تريد تسجيل الخروج والعودة لوضع الزائر؟'
-              : 'Log out and return to guest mode?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-            onPressed: () async {
-              try {
-                await FirebaseAuth.instance.signOut();
-              } on FirebaseAuthException catch (error) {
-                if (dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      isAr
-                          ? 'تعذر تسجيل الخروج: ${error.message ?? error.code}'
-                          : 'Could not sign out: ${error.message ?? error.code}',
-                    ),
-                  ),
-                );
-                return;
-              }
-              if (!context.mounted) return;
-              Navigator.of(dialogContext).pop();
-              final navigator = Navigator.of(context);
-              navigator.pop();
-              navigator.popUntil((route) => route.isFirst);
-            },
-            child: Text(isAr ? 'تسجيل الخروج' : 'Log out'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmLeaveFarm(BuildContext context, bool isAr) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isAr ? 'مغادرة المزرعة الحالية' : 'Leave current farm'),
-        content: Text(
-          isAr
-              ? 'ستتم إزالة ارتباطك بهذه المزرعة مع الاحتفاظ بحسابك الشخصي.'
-              : 'You will leave this farm while keeping your personal account.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.orange.shade800,
-            ),
-            onPressed: () async {
-              final user = FirebaseAuth.instance.currentUser;
-              final farmCode = FarmSessionService.currentFarmCode.trim();
-              if (user == null || farmCode.isEmpty) return;
-              try {
-                final firestore = FirebaseFirestore.instance;
-                final batch = firestore.batch();
-                batch.delete(
-                  firestore
-                      .collection('farm_members')
-                      .doc('${farmCode}_${user.uid}'),
-                );
-                batch.delete(
-                  firestore
-                      .collection('workers')
-                      .doc('${farmCode}_${user.uid}'),
-                );
-                batch.update(firestore.collection('users').doc(user.uid), {
-                  'farm_code': FieldValue.delete(),
-                  'farm_name': FieldValue.delete(),
-                  'role': 'worker',
-                  'updatedAt': FieldValue.serverTimestamp(),
-                });
-                await batch.commit();
-                if (!context.mounted) return;
-                Navigator.pop(dialogContext);
-                Navigator.pop(context);
-              } on FirebaseException catch (error) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      error.message ??
-                          (isAr
-                              ? 'تعذر مغادرة المزرعة'
-                              : 'Could not leave the farm'),
-                    ),
-                  ),
-                );
-              }
-            },
-            child: Text(isAr ? 'مغادرة المزرعة' : 'Leave farm'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _chooseProfileImage(bool isAr) async {
@@ -720,52 +768,16 @@ class _TerraDrawerState extends State<TerraDrawer> {
       if (mounted) setState(() => _isUploadingImage = false);
     }
   }
+}
 
-  void _showSupport(BuildContext context, bool isAr) => showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(isAr ? 'الدعم والمساعدة' : 'Support'),
-      content: Text(
-        isAr
-            ? 'للمساعدة، تواصل مع مدير المزرعة أو فريق TerraLogic.'
-            : 'Please contact your farm manager or the TerraLogic team.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: Text(isAr ? 'إغلاق' : 'Close'),
-        ),
-      ],
-    ),
-  );
+class _FarmChoice {
+  const _FarmChoice({
+    required this.code,
+    required this.name,
+    required this.role,
+  });
 
-  void _showInfo(
-    BuildContext context,
-    bool isAr,
-    bool privacy,
-  ) => showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(
-        privacy
-            ? (isAr ? 'سياسة الخصوصية' : 'Privacy policy')
-            : (isAr ? 'عن TerraLogic' : 'About TerraLogic'),
-      ),
-      content: Text(
-        privacy
-            ? (isAr
-                  ? 'نستخدم بيانات المزرعة لتقديم خدمات الإدارة والتحليل والتشخيص داخل حسابك فقط.'
-                  : 'Farm data is used only to provide management, analytics, and diagnosis services in your account.')
-            : (isAr
-                  ? 'TerraLogic منصة ذكية لإدارة المزارع وتحليل المحاصيل ومتابعة الطقس والتشخيص الزراعي.'
-                  : 'TerraLogic is a smart platform for farm management, crop analytics, weather, and plant diagnosis.'),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: Text(isAr ? 'إغلاق' : 'Close'),
-        ),
-      ],
-    ),
-  );
+  final String code;
+  final String name;
+  final String role;
 }

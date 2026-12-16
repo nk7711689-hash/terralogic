@@ -1,10 +1,13 @@
 import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
+import 'package:terralogic/core/cloudinary_service.dart';
 import 'package:terralogic/core/farm_session_service.dart';
 import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/notification_service.dart';
@@ -104,12 +107,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       child: ValueListenableBuilder<Map<String, dynamic>?>(
         valueListenable: FarmSessionService.currentUserProfile,
         builder: (context, profile, __) => Scaffold(
-          drawer: widget.isGuest
-              ? null
-              : TerraDrawer(
-                  isArabic: isAr,
-                  onNavigateTab: widget.onNavigateTab,
-                ),
+          drawer: TerraDrawer(
+            isArabic: isAr,
+            onNavigateTab: widget.onNavigateTab,
+          ),
           backgroundColor: const Color(0xFFF4F8F5),
           appBar: AppBar(
             backgroundColor: Colors.transparent,
@@ -118,11 +119,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             titleSpacing: 0,
             automaticallyImplyLeading: false,
             toolbarHeight: 58,
-            leadingWidth: widget.isGuest ? (isAr ? 112 : 56) : 56,
+            leadingWidth: 56,
             leading: widget.isGuest
-                ? (isAr
-                      ? _buildGuestLoginButton(context, isAr)
-                      : _buildLanguageButton(isAr))
+                ? Builder(
+                    builder: (drawerContext) => IconButton(
+                      tooltip: isAr ? 'القائمة' : 'Menu',
+                      onPressed: () => Scaffold.of(drawerContext).openDrawer(),
+                      icon: const Icon(Icons.menu_rounded),
+                    ),
+                  )
                 : (isAr
                       ? _buildAvatarButton(profile, isAr)
                       : _buildLanguageButton(isAr)),
@@ -146,12 +151,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ),
             ),
             actions: [
-              if (widget.isGuest) ...[
-                if (isAr)
-                  _buildLanguageButton(isAr)
-                else
-                  _buildGuestLoginButton(context, isAr),
-              ] else if (!widget.isGuest) ...[
+              if (widget.isGuest)
+                _buildLanguageButton(isAr)
+              else ...[
                 if (isAr) _buildLanguageButton(isAr),
                 StreamBuilder<int>(
                   stream: FarmNotificationService.getUnreadCountStream(
@@ -293,41 +295,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     );
   }
 
-  Widget _buildGuestLoginButton(BuildContext context, bool isAr) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 12, top: 8, bottom: 8),
-      child: Material(
-        color: const Color(0xFF145C43),
-        borderRadius: BorderRadius.circular(22),
-        elevation: 0,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  isAr ? 'تسجيل الدخول' : 'Log in',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildLanguageButton(bool isAr) {
     return Padding(
       padding: const EdgeInsetsDirectional.only(end: 10),
@@ -383,96 +350,122 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
-          child: Column(
-            children: [
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          clipBehavior: Clip.antiAlias,
+          children: [
+            const Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Opacity(
+                  opacity: 0.72,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.43,
+                    heightFactor: 1,
+                    alignment: Alignment.centerRight,
+                    child: _PlantDiagnosisIllustration(),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 116,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.eco_rounded,
-                                size: 17,
-                                color: TerraTheme.primaryGreen,
-                              ),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
+                          Expanded(
+                            flex: 57,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.eco_rounded,
+                                      size: 17,
+                                      color: TerraTheme.primaryGreen,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        isAr
+                                            ? 'شخّص نبتتك بسهولة'
+                                            : 'Diagnose your plant easily',
+                                        textAlign: isAr
+                                            ? TextAlign.right
+                                            : TextAlign.left,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          height: 1.2,
+                                          fontWeight: FontWeight.w800,
+                                          color: TerraTheme.ink,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
                                   isAr
-                                      ? 'شخّص نبتتك بسهولة'
-                                      : 'Diagnose your plant easily',
+                                      ? 'التقط صورة لنبتتك واحصل على تشخيص وعلاج مناسب'
+                                      : 'Get a diagnosis and care tips from a plant photo',
                                   textAlign: isAr
                                       ? TextAlign.right
                                       : TextAlign.left,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w800,
-                                    color: TerraTheme.ink,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.35,
+                                    color: Colors.grey.shade700,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            isAr
-                                ? 'التقط صورة لنبتتك واحصل على تشخيص وعلاج مناسب'
-                                : 'Get a diagnosis and care tips from a plant photo',
-                            textAlign: isAr ? TextAlign.right : TextAlign.left,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.35,
-                              color: Colors.grey.shade700,
+                              ],
                             ),
                           ),
+                          const Expanded(flex: 43, child: SizedBox.shrink()),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const _PlantDiagnosisIllustration(),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 40,
-                child: ElevatedButton.icon(
-                  onPressed: () => _openPlantDiagnosis(isAr),
-                  icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                  label: Text(
-                    isAr
-                        ? 'صوّر نبتتك وابدأ التشخيص'
-                        : 'Take a photo to start diagnosis',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 40,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _openPlantDiagnosis(isAr),
+                      icon: const Icon(Icons.camera_alt_rounded, size: 18),
+                      label: Text(
+                        isAr
+                            ? 'صوّر نبتتك وابدأ التشخيص'
+                            : 'Take a photo to start diagnosis',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                     ),
                   ),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -636,6 +629,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 ),
               ),
             ),
+            if (_isMarketOffline && _marketNews.isNotEmpty) ...[
+              Text(
+                isAr ? 'دون اتصال' : 'Offline',
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 10),
+              ),
+              const SizedBox(width: 4),
+            ],
             TextButton(
               onPressed: () => _openMarketNews(),
               style: TextButton.styleFrom(
@@ -653,19 +653,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ],
         ),
-        if (_isMarketOffline && _marketNews.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              isAr
-                  ? 'تعرض آخر الأخبار المحفوظة دون اتصال'
-                  : 'Showing the latest cached news while offline',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-            ),
-          ),
         if (_isMarketLoading)
           const SizedBox(
-            height: 92,
+            height: 180,
             child: Center(
               child: CircularProgressIndicator(
                 strokeWidth: 2,
@@ -675,7 +665,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           )
         else if (_marketNews.isEmpty)
           Container(
-            height: 82,
+            height: 180,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -695,7 +685,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           )
         else
           SizedBox(
-            height: 200,
+            height: 180,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _marketNews.length,
@@ -744,7 +734,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(11),
               child: SizedBox(
-                height: 58,
+                height: 52,
                 child: imageUrl.isEmpty
                     ? _buildMarketCardFallbackImage()
                     : Image.network(
@@ -758,7 +748,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             const SizedBox(height: 7),
             Text(
               title,
-              maxLines: 5,
+              maxLines: 3,
               overflow: TextOverflow.fade,
               style: const TextStyle(
                 color: TerraTheme.ink,
@@ -779,27 +769,51 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   height: 1.25,
                 ),
               ),
-            const Spacer(),
             const SizedBox(height: 3),
-            Directionality(
-              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      source.isEmpty
-                          ? (isAr ? 'المصدر غير متاح' : 'Source unavailable')
-                          : source,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.grey.shade600,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: SingleChildScrollView(
+                  child: Directionality(
+                    textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.source_outlined,
+                          color: TerraTheme.sage,
+                          size: 1,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text:
+                                      '${isAr ? 'المصدر: ' : 'Source: '}$source',
+                                  style: TextStyle(
+                                    color: Colors.grey.shade800,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (source.isEmpty)
+                                  TextSpan(
+                                    text: isAr ? 'غير متاح' : 'Unavailable',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade600,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -878,7 +892,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 for (var index = 0; index < docs.length; index++) ...[
                   if (index > 0) const SizedBox(width: 10),
                   SizedBox(
-                    width: 236,
+                    width: 300,
                     child: _buildTaskCard(docs[index], isAr),
                   ),
                 ],
@@ -962,191 +976,242 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         : lineBreak < 0
         ? ''
         : legacyText.substring(lineBreak + 1).trim();
+    final authorName = data['author_name']?.toString().trim().isNotEmpty == true
+        ? data['author_name'].toString().trim()
+        : (isAr ? 'مستخدم' : 'User');
+    final imageUrl =
+        (data['image_url'] ?? data['imageUrl'])?.toString().trim() ?? '';
 
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 1,
-      shadowColor: Colors.black.withValues(alpha: .06),
-      color: TerraTheme.paper,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: TerraTheme.line.withValues(alpha: .8)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: TerraTheme.sage.withValues(alpha: .45),
-                  child: Text(
-                    (data['author_name']?.toString().trim().isNotEmpty ?? false)
-                        ? data['author_name'].toString().trim()[0].toUpperCase()
-                        : 'T',
-                    style: const TextStyle(
-                      color: TerraTheme.forest,
-                      fontWeight: FontWeight.bold,
+    return SizedBox(
+      height: 180,
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 1,
+        shadowColor: Colors.black.withValues(alpha: .06),
+        color: TerraTheme.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: TerraTheme.line.withValues(alpha: .8)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: TerraTheme.sage.withValues(alpha: .45),
+                    child: Text(
+                      authorName[0].toUpperCase(),
+                      style: const TextStyle(
+                        color: TerraTheme.forest,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (data['author_name']?.toString().trim().isNotEmpty ??
-                                false)
-                            ? data['author_name'].toString().trim()
-                            : (isAr ? 'مستخدم' : 'User'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          authorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
                         ),
-                      ),
-                      Text(
-                        _formatDate(date, isAr),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.grey.shade600,
-                          fontSize: 11,
+                        Text(
+                          _formatDate(date, isAr),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 11,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (_canManageTasks)
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_horiz_rounded, size: 22),
-                    padding: EdgeInsets.zero,
-                    onSelected: (value) {
-                      if (value == 'edit') {
-                        _showTaskEditor(doc: doc);
-                      } else {
-                        _deleteTask(doc.id, isAr);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'edit',
-                        child: Text(isAr ? 'تعديل' : 'Edit'),
-                      ),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text(isAr ? 'حذف' : 'Delete'),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                height: 1.35,
-                color: TerraTheme.ink,
-                fontWeight: FontWeight.w800,
+                  if (_canManageTasks)
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_horiz_rounded, size: 22),
+                      padding: EdgeInsets.zero,
+                      onSelected: (value) {
+                        if (value == 'edit') {
+                          _showTaskEditor(doc: doc);
+                        } else {
+                          _deleteTask(doc.id, isAr);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Text(isAr ? 'تعديل' : 'Edit'),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text(isAr ? 'حذف' : 'Delete'),
+                        ),
+                      ],
+                    ),
+                ],
               ),
-            ),
-            if (description.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.grey.shade700,
-                  fontSize: 13,
-                  height: 1.3,
+              const SizedBox(height: 4),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (imageUrl.isNotEmpty) ...[
+                      InkWell(
+                        onTap: () => _showTaskDetails(
+                          title: title,
+                          description: description,
+                          authorName: authorName,
+                          date: date,
+                          imageUrl: imageUrl,
+                          isArabic: isAr,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        child: SizedBox(
+                          width: 54,
+                          child: TaskImagePreview(
+                            imageUrl: imageUrl,
+                            isArabic: isAr,
+                            height: 64,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => _showTaskDetails(
+                            title: title,
+                            description: description,
+                            authorName: authorName,
+                            date: date,
+                            imageUrl: imageUrl,
+                            isArabic: isAr,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (title.isNotEmpty)
+                                  Text(
+                                    title,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      height: 1.35,
+                                      color: TerraTheme.ink,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                if (description.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    description,
+                                    style: TextStyle(
+                                      color: Colors.grey.shade700,
+                                      fontSize: 13,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              const Divider(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _toggleLike(doc.id, liked),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color: liked
+                              ? Colors.redAccent.withValues(alpha: .08)
+                              : TerraTheme.mist,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              liked
+                                  ? Icons.thumb_up_alt_rounded
+                                  : Icons.thumb_up_alt_outlined,
+                              size: 17,
+                              color: liked ? Colors.redAccent : Colors.grey,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${likes.length}',
+                              style: TextStyle(
+                                color: Colors.grey.shade700,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _showComments(doc, isAr),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color: TerraTheme.mist,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.mode_comment_outlined,
+                              size: 17,
+                              color: TerraTheme.blue,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isAr ? 'تعليقات' : 'Comments',
+                              style: TextStyle(
+                                color: Colors.grey.shade700,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
-            const SizedBox(height: 5),
-            const Divider(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _toggleLike(doc.id, liked),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      decoration: BoxDecoration(
-                        color: liked
-                            ? Colors.redAccent.withValues(alpha: .08)
-                            : TerraTheme.mist,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            liked
-                                ? Icons.thumb_up_alt_rounded
-                                : Icons.thumb_up_alt_outlined,
-                            size: 17,
-                            color: liked ? Colors.redAccent : Colors.grey,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            '${likes.length}',
-                            style: TextStyle(
-                              color: Colors.grey.shade700,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _showComments(doc, isAr),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      decoration: BoxDecoration(
-                        color: TerraTheme.mist,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.mode_comment_outlined,
-                            size: 17,
-                            color: TerraTheme.blue,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            isAr ? 'تعليقات' : 'Comments',
-                            style: TextStyle(
-                              color: Colors.grey.shade700,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1195,12 +1260,43 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   Future<void> _showTaskEditor({QueryDocumentSnapshot? doc}) async {
-    await showDialog(
+    final notificationFailed = await showDialog<bool>(
       context: context,
       builder: (_) => TaskEditorDialog(
         isArabic: widget.isArabic,
         farmCode: _farmCode,
         task: doc,
+      ),
+    );
+    if (!mounted || notificationFailed != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          widget.isArabic
+              ? 'تمت إضافة المهمة، لكن تعذر إرسال إشعار الفريق.'
+              : 'Task added, but the team notification could not be sent.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showTaskDetails({
+    required String title,
+    required String description,
+    required String authorName,
+    required DateTime date,
+    required String imageUrl,
+    required bool isArabic,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => TaskDetailsDialog(
+        title: title,
+        description: description,
+        authorName: authorName,
+        timestamp: _formatDate(date, isArabic),
+        imageUrl: imageUrl,
+        isArabic: isArabic,
       ),
     );
   }
@@ -1211,6 +1307,212 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       isScrollControlled: true,
       backgroundColor: TerraTheme.paper,
       builder: (_) => TaskCommentsSheet(isArabic: isAr, taskId: task.id),
+    );
+  }
+}
+
+class TaskImagePreview extends StatelessWidget {
+  final String imageUrl;
+  final bool isArabic;
+  final double height;
+
+  const TaskImagePreview({
+    super.key,
+    required this.imageUrl,
+    required this.isArabic,
+    required this.height,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: Image.network(
+          imageUrl,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return Container(
+              color: TerraTheme.mist,
+              alignment: Alignment.center,
+              child: const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: TerraTheme.forest,
+                ),
+              ),
+            );
+          },
+          errorBuilder: (context, error, stackTrace) => Container(
+            color: TerraTheme.mist,
+            alignment: Alignment.center,
+            child: height <= 64
+                ? const Icon(
+                    Icons.broken_image_outlined,
+                    color: TerraTheme.sage,
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.broken_image_outlined,
+                        color: TerraTheme.sage,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        isArabic ? 'تعذر تحميل الصورة' : 'Image unavailable',
+                        style: TextStyle(
+                          color: Colors.grey.shade700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TaskDetailsDialog extends StatelessWidget {
+  final String title;
+  final String description;
+  final String authorName;
+  final String timestamp;
+  final String imageUrl;
+  final bool isArabic;
+
+  const TaskDetailsDialog({
+    super.key,
+    required this.title,
+    required this.description,
+    required this.authorName,
+    required this.timestamp,
+    required this.imageUrl,
+    required this.isArabic,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 680),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isArabic ? 'تفاصيل المهمة' : 'Task details',
+                        style: const TextStyle(
+                          color: TerraTheme.ink,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: isArabic ? 'إغلاق' : 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 17,
+                      backgroundColor: TerraTheme.mist,
+                      child: Icon(
+                        Icons.person_outline_rounded,
+                        color: TerraTheme.forest,
+                        size: 19,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            authorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: TerraTheme.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            timestamp,
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (title.isNotEmpty)
+                          SelectableText(
+                            title,
+                            style: const TextStyle(
+                              color: TerraTheme.ink,
+                              fontSize: 18,
+                              height: 1.4,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        if (description.isNotEmpty) ...[
+                          if (title.isNotEmpty) const SizedBox(height: 8),
+                          SelectableText(
+                            description,
+                            style: TextStyle(
+                              color: Colors.grey.shade800,
+                              fontSize: 15,
+                              height: 1.55,
+                            ),
+                          ),
+                        ],
+                        if (imageUrl.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          TaskImagePreview(
+                            imageUrl: imageUrl,
+                            isArabic: isArabic,
+                            height: 240,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1232,7 +1534,11 @@ class TaskEditorDialog extends StatefulWidget {
 }
 
 class _TaskEditorDialogState extends State<TaskEditorDialog> {
+  final ImagePicker _imagePicker = ImagePicker();
   late final TextEditingController _textController;
+  File? _selectedImage;
+  String? _imageUrl;
+  bool _removeImage = false;
   bool _saving = false;
 
   Map<String, dynamic> get _data =>
@@ -1241,15 +1547,45 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
   @override
   void initState() {
     super.initState();
+    final title = (_data['title'] ?? _data['task_title'])?.toString().trim();
+    final description = (_data['description'] ?? _data['task_description'])
+        ?.toString()
+        .trim();
+    final existingText = _data['text']?.toString();
     _textController = TextEditingController(
-      text: _data['text']?.toString() ?? '',
+      text: existingText?.isNotEmpty == true
+          ? existingText!
+          : [
+              title,
+              description,
+            ].where((part) => part?.isNotEmpty == true).join('\n'),
     );
+    _imageUrl = (_data['image_url'] ?? _data['imageUrl'])?.toString().trim();
   }
 
   @override
   void dispose() {
     _textController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final pickedImage = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 85,
+      );
+      if (!mounted || pickedImage == null) return;
+      setState(() {
+        _selectedImage = File(pickedImage.path);
+        _removeImage = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage(
+        '${_label('تعذر اختيار الصورة', 'Could not select image')}: $error',
+      );
+    }
   }
 
   Future<void> _save() async {
@@ -1266,14 +1602,44 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
         'likes': _data['likes'] ?? <String>[],
         'updated_at': FieldValue.serverTimestamp(),
       };
+      if (_selectedImage != null) {
+        final imageUrl = await const CloudinaryService().uploadImage(
+          _selectedImage!,
+        );
+        if (imageUrl == null) {
+          throw const FormatException('Image upload returned no image URL.');
+        }
+        if (!mounted) return;
+        payload['image_url'] = imageUrl;
+      } else if (_removeImage) {
+        payload['image_url'] = FieldValue.delete();
+        payload['imageUrl'] = FieldValue.delete();
+      }
       final collection = FirebaseFirestore.instance.collection('farm_tasks');
+      var notificationFailed = false;
       if (widget.task == null) {
         payload['created_at'] = FieldValue.serverTimestamp();
-        await collection.add(payload);
+        final task = await collection.add(payload);
+        try {
+          await FarmNotificationService.notifyTaskCreated(
+            farmCode: widget.farmCode,
+            taskId: task.id,
+            taskText: text,
+            authorName: FarmSessionService.currentUserName,
+          );
+        } catch (error, stackTrace) {
+          developer.log(
+            'Task was saved but farm member notification failed.',
+            name: 'HomeDashboardScreen',
+            error: error,
+            stackTrace: stackTrace,
+          );
+          notificationFailed = true;
+        }
       } else {
         await collection.doc(widget.task!.id).update(payload);
       }
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(notificationFailed);
     } catch (error) {
       if (mounted) {
         setState(() => _saving = false);
@@ -1285,6 +1651,18 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
   }
 
   String _label(String ar, String en) => widget.isArabic ? ar : en;
+
+  Widget _imageFallback() {
+    return Container(
+      height: 140,
+      color: TerraTheme.mist,
+      alignment: Alignment.center,
+      child: Text(
+        _label('تعذر تحميل الصورة', 'Image unavailable'),
+        style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+      ),
+    );
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(
@@ -1345,6 +1723,73 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
                         ),
                       ),
                       const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _saving
+                                  ? null
+                                  : () => _pickImage(ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library_outlined),
+                              label: Text(
+                                _imageUrl?.isNotEmpty == true ||
+                                        _selectedImage != null
+                                    ? _label('تغيير الصورة', 'Change photo')
+                                    : _label('إرفاق صورة', 'Attach photo'),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: _label('التقاط صورة', 'Take a photo'),
+                            onPressed: _saving
+                                ? null
+                                : () => _pickImage(ImageSource.camera),
+                            icon: const Icon(Icons.photo_camera_outlined),
+                          ),
+                        ],
+                      ),
+                      if (_selectedImage != null ||
+                          _imageUrl?.isNotEmpty == true)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_selectedImage != null)
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.file(
+                                    _selectedImage!,
+                                    height: 140,
+                                    fit: BoxFit.cover,
+                                    errorBuilder:
+                                        (context, error, stackTrace) =>
+                                            _imageFallback(),
+                                  ),
+                                )
+                              else
+                                TaskImagePreview(
+                                  imageUrl: _imageUrl!,
+                                  isArabic: widget.isArabic,
+                                  height: 140,
+                                ),
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton.icon(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => setState(() {
+                                          _selectedImage = null;
+                                          _imageUrl = null;
+                                          _removeImage = true;
+                                        }),
+                                  icon: const Icon(Icons.delete_outline),
+                                  label: Text(_label('إزالة الصورة', 'Remove')),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1696,25 +2141,18 @@ class _PlantDiagnosisIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 120,
-      height: 116,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Image.asset(
-          'assets/images/home_plant_scan.jpeg',
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            developer.log(
-              'Failed to load the Home plant diagnosis illustration',
-              name: 'HomeDashboardScreen',
-              error: error,
-              stackTrace: stackTrace,
-            );
-            return const _PlantDiagnosisIllustrationFallback();
-          },
-        ),
-      ),
+    return Image.asset(
+      'assets/images/home_plant_scan.jpeg',
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        developer.log(
+          'Failed to load the Home plant diagnosis illustration',
+          name: 'HomeDashboardScreen',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        return const _PlantDiagnosisIllustrationFallback();
+      },
     );
   }
 }
@@ -1724,9 +2162,7 @@ class _PlantDiagnosisIllustrationFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 120,
-      height: 116,
+    return SizedBox.expand(
       child: Stack(
         alignment: Alignment.center,
         children: [

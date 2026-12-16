@@ -43,9 +43,19 @@ void main() {
     expect(find.text('Category: Market news'), findsOneWidget);
     expect(
       find.text('The complete summary supplied by the feed.'),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(find.text('Article summary'), findsNothing);
     expect(find.text('Open source article'), findsOneWidget);
     expect(find.textContaining('You are offline'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) {
+        if (widget is! Image) return false;
+        final image = widget.image;
+        return image is AssetImage &&
+            image.assetName == 'assets/images/news_fallback.jpeg';
+      }),
+      findsOneWidget,
+    );
   });
 }

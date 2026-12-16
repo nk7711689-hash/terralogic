@@ -8,6 +8,7 @@ import 'package:terralogic/core/language_controller.dart';
 import 'package:terralogic/core/phone_number.dart';
 import 'package:terralogic/core/phone_auth_service.dart';
 import 'package:terralogic/core/notification_service.dart';
+import 'package:terralogic/core/farm_session_service.dart';
 import 'package:terralogic/shared/widgets/terra_auth_visuals.dart';
 
 String? signUpContactValidationError({
@@ -63,11 +64,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   String _authEmail(String phone, String email) {
     if (email.isNotEmpty) return email;
-    final digits = normalizeJordanPhoneNumber(phone).replaceAll(
-      RegExp(r'[^0-9]'),
-      '',
-    );
-    return 'phone_$digits@terralogic.app';
+    return jordanPhoneAuthEmail(phone);
   }
 
   Future<void> _createAccount(bool isAr) async {
@@ -123,12 +120,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(isAr ? 'تم إنشاء الحساب بنجاح' : 'Account created successfully')),
+          SnackBar(
+            content: Text(
+              isAr ? 'تم إنشاء الحساب بنجاح' : 'Account created successfully',
+            ),
+          ),
         );
         Navigator.pop(context);
       }
     } on FirebaseAuthException catch (error) {
-      _message(error.message ?? (isAr ? 'تعذر إنشاء الحساب' : 'Could not create account'));
+      _message(
+        error.message ??
+            (isAr ? 'تعذر إنشاء الحساب' : 'Could not create account'),
+      );
     } catch (error) {
       _message(isAr ? 'حدث خطأ: $error' : 'Error: $error');
     } finally {
@@ -155,7 +159,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
               child: Column(
                 children: [
                   TerraAuthHeader(
-                    title: isArabic ? 'إنشاء حساب جديد' : 'Create a new account',
+                    title: isArabic
+                        ? 'إنشاء حساب جديد'
+                        : 'Create a new account',
                     leading: IconButton(
                       icon: const Icon(
                         Icons.arrow_back_rounded,
@@ -164,9 +170,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       tooltip: isArabic ? 'رجوع' : 'Back',
                       onPressed: () => Navigator.pop(context),
                     ),
-                    trailing: const LanguageToggleButton(
-                      color: Colors.white,
-                    ),
+                    trailing: const LanguageToggleButton(color: Colors.white),
                   ),
                   Expanded(
                     child: SingleChildScrollView(
@@ -291,7 +295,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                       ),
                                     )
                                   : Text(
-                                      isArabic ? 'إنشاء حساب' : 'Create account',
+                                      isArabic
+                                          ? 'إنشاء حساب'
+                                          : 'Create account',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -393,26 +399,77 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
   }
 
   String _authEmail(String contact) {
-    if (contact.contains('@')) return contact;
-    final digits = contact.replaceAll(RegExp(r'[^0-9]'), '');
-    return 'phone_$digits@terralogic.app';
+    if (contact.contains('@')) return contact.trim().toLowerCase();
+    return jordanPhoneAuthEmail(contact);
+  }
+
+  Future<List<String>> _authEmailCandidates(String contact) async {
+    if (contact.contains('@')) return [_authEmail(contact)];
+
+    final profileEmail = await FarmSessionService.findAuthEmailForPhone(
+      contact,
+    );
+    return {
+      if (profileEmail != null) profileEmail,
+      ...PhoneAuthService.legacyEmailCandidatesForPhone(contact),
+    }.toList();
+  }
+
+  String? _contactValidationError(String contact, bool isAr) {
+    if (contact.contains('@')) {
+      if (RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(contact)) return null;
+      return isAr
+          ? 'أدخل بريداً إلكترونياً صحيحاً'
+          : 'Enter a valid email address.';
+    }
+    if (PhoneAuthService.isValidPhoneNumber(contact)) return null;
+    return isAr ? 'أدخل رقم هاتف صحيحاً' : 'Enter a valid phone number.';
   }
 
   Future<void> _resetPassword() async {
     final contact = _contact.text.trim();
+    final isAr = AppLanguage.isArabic.value;
     if (contact.isEmpty) {
-      _show('أدخل رقم الهاتف أو البريد الإلكتروني أولاً');
+      _show(
+        isAr
+            ? 'أدخل رقم الهاتف أو البريد الإلكتروني أولاً'
+            : 'Enter your phone number or email first.',
+      );
+      return;
+    }
+    final validationError = _contactValidationError(contact, isAr);
+    if (validationError != null) {
+      _show(validationError);
       return;
     }
     try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(
-        email: _authEmail(contact),
+      final email = (await _authEmailCandidates(contact)).first;
+      if (email.endsWith('@terralogic.app')) {
+        _show(
+          isAr
+              ? 'لا يوجد بريد إلكتروني لاستعادة كلمة المرور لهذا الحساب'
+              : 'No recovery email is available for this account.',
+        );
+        return;
+      }
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      _show(
+        isAr
+            ? 'تم إرسال رابط إعادة تعيين كلمة المرور'
+            : 'Password reset link sent.',
       );
-      _show('تم إرسال رابط إعادة تعيين كلمة المرور');
     } on FirebaseAuthException catch (error) {
-      _show(error.message ?? 'تعذر إرسال رابط إعادة التعيين');
-    } catch (error) {
-      _show('تعذر إرسال رابط إعادة التعيين: $error');
+      _show(
+        isAr
+            ? error.message ?? 'تعذر إرسال رابط إعادة التعيين'
+            : error.message ?? 'Could not send the password reset link.',
+      );
+    } catch (_) {
+      _show(
+        isAr
+            ? 'تعذر إرسال رابط إعادة التعيين'
+            : 'Could not send the password reset link.',
+      );
     }
   }
 
@@ -420,41 +477,97 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
     final farmName = _farmName.text.trim();
     final contact = _contact.text.trim();
     final password = _password.text;
+    final isAr = AppLanguage.isArabic.value;
     if (farmName.isEmpty || contact.isEmpty || password.isEmpty) {
-      _show('أكمل جميع الحقول المطلوبة');
+      _show(
+        isAr ? 'أكمل جميع الحقول المطلوبة' : 'Complete all required fields.',
+      );
+      return;
+    }
+    final validationError = _contactValidationError(contact, isAr);
+    if (validationError != null) {
+      _show(validationError);
       return;
     }
 
     setState(() => _loading = true);
     try {
-      final accountEmail = _authEmail(contact);
       var user = FirebaseAuth.instance.currentUser;
+      final emailCandidates = user == null
+          ? await _authEmailCandidates(contact)
+          : [
+              _authEmail(contact),
+              if (!contact.contains('@'))
+                ...PhoneAuthService.legacyEmailCandidatesForPhone(contact),
+            ];
+      final accountEmail = emailCandidates.first;
       if (user == null) {
-        final credential = await FirebaseAuth.instance
-            .signInWithEmailAndPassword(
-              email: accountEmail,
-              password: password,
-            );
-        user = credential.user;
+        FirebaseAuthException? accountNotFound;
+        for (final email in emailCandidates) {
+          try {
+            final credential = await FirebaseAuth.instance
+                .signInWithEmailAndPassword(email: email, password: password);
+            user = credential.user;
+            break;
+          } on FirebaseAuthException catch (error) {
+            if (error.code != 'user-not-found') rethrow;
+            accountNotFound = error;
+          }
+        }
+        if (user == null && accountNotFound != null) {
+          throw accountNotFound;
+        }
       } else {
-        final currentEmail = user.email?.toLowerCase();
-        if (currentEmail != accountEmail.toLowerCase()) {
-          throw FirebaseAuthException(
-            code: 'account-mismatch',
-            message: 'رقم الهاتف أو البريد لا يطابق الحساب الحالي',
+        final profileSnapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        final profile = profileSnapshot.data() ?? <String, dynamic>{};
+        final matchesCurrentAccount = contact.contains('@')
+            ? user.email?.trim().toLowerCase() == contact.toLowerCase()
+            : FarmSessionService.currentUserMatchesPhone(contact) ||
+                  matchesJordanPhoneAccount(
+                    phoneNumber: contact,
+                    profilePhone: profile['phone']?.toString(),
+                    authPhone: user.phoneNumber,
+                    authEmail: user.email,
+                  );
+        if (!matchesCurrentAccount) {
+          _show(
+            isAr
+                ? 'رقم الهاتف أو البريد لا يطابق الحساب الحالي'
+                : 'The phone number or email does not match the current account.',
           );
+          return;
         }
         await user.reauthenticateWithCredential(
-          EmailAuthProvider.credential(email: accountEmail, password: password),
+          EmailAuthProvider.credential(
+            email: user.email ?? accountEmail,
+            password: password,
+          ),
         );
       }
-      if (user == null) throw StateError('تعذر تحديد حساب المالك');
+      if (user == null) {
+        throw StateError(
+          isAr
+              ? 'تعذر تحديد حساب المالك'
+              : 'Could not identify the owner account.',
+        );
+      }
 
       final profile = await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .get();
-      final ownerName = profile.data()?['name']?.toString() ?? 'مالك المزرعة';
+      final profileData = profile.data() ?? <String, dynamic>{};
+      final ownerName =
+          profileData['name']?.toString() ??
+          (isAr ? 'مالك المزرعة' : 'Farm owner');
+      final storedPhone = normalizeJordanPhoneNumber(
+        contact.contains('@')
+            ? profileData['phone']?.toString() ?? ''
+            : contact,
+      );
       final farmCode = _code('FARM');
       final adminCode = _code('ADM');
       final firestore = FirebaseFirestore.instance;
@@ -471,33 +584,41 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
         'allow_worker_crop_edit': true,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      batch.set(firestore.collection('farm_code_registry').doc(farmCode), {
+        'farm_code': farmCode,
+        'code_types': ['worker', 'farm_id'],
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      batch.set(firestore.collection('farm_code_registry').doc(adminCode), {
+        'farm_code': farmCode,
+        'code_types': ['manager'],
+        'createdAt': FieldValue.serverTimestamp(),
+      });
       batch.set(firestore.collection('users').doc(user.uid), {
         'farm_code': farmCode,
         'farm_name': farmName,
         'role': 'owner',
-        'phone': contact,
+        'phone': storedPhone,
       }, SetOptions(merge: true));
       batch.set(
         firestore.collection('farm_members').doc('${farmCode}_${user.uid}'),
         {
-        'farm_code': farmCode,
-        'user_uid': user.uid,
-        'role': 'owner',
-        'createdAt': FieldValue.serverTimestamp(),
+          'farm_code': farmCode,
+          'user_uid': user.uid,
+          'role': 'owner',
+          'createdAt': FieldValue.serverTimestamp(),
         },
       );
-      batch.set(
-        firestore.collection('workers').doc('${farmCode}_${user.uid}'),
-        {
-        'uid': user.uid,
-        'name': ownerName,
-        'phone': contact,
-        'role': 'owner',
-        'salary': 0,
-        'farm_code': farmCode,
-        'createdAt': FieldValue.serverTimestamp(),
-        },
-      );
+      batch
+          .set(firestore.collection('workers').doc('${farmCode}_${user.uid}'), {
+            'uid': user.uid,
+            'name': ownerName,
+            'phone': storedPhone,
+            'role': 'owner',
+            'salary': 0,
+            'farm_code': farmCode,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
       await batch.commit();
       await FarmNotificationService.sendNotification(
         farmCode: farmCode,
@@ -507,30 +628,41 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
         bodyEn: 'Farm $farmName was created',
         type: NotificationType.generalAlert,
       );
-      if (mounted) _showCodes(farmCode, adminCode);
-    } catch (error) {
-      _show('تعذر إنشاء المزرعة: $error');
+      if (mounted) _showCodes(farmCode, adminCode, isAr);
+    } on FirebaseAuthException catch (error) {
+      _show(
+        isAr
+            ? error.message ?? 'تعذر إنشاء المزرعة'
+            : error.message ?? 'Could not create the farm.',
+      );
+    } catch (_) {
+      _show(isAr ? 'تعذر إنشاء المزرعة' : 'Could not create the farm.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   void _show(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (mounted)
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  void _showCodes(String farmCode, String adminCode) {
+  void _showCodes(String farmCode, String adminCode, bool isAr) {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('تم إنشاء المزرعة'),
+        title: Text(isAr ? 'تم إنشاء المزرعة' : 'Farm created'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _codeRow('كود المزرعة / العمال', farmCode),
+            _codeRow(
+              isAr ? 'كود المزرعة / العمال' : 'Farm / worker code',
+              farmCode,
+              isAr,
+            ),
             const SizedBox(height: 10),
-            _codeRow('كود المدراء', adminCode),
+            _codeRow(isAr ? 'كود المدراء' : 'Manager code', adminCode, isAr),
           ],
         ),
         actions: [
@@ -539,14 +671,14 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
               Navigator.pop(context);
               Navigator.pop(context);
             },
-            child: const Text('تم'),
+            child: Text(isAr ? 'تم' : 'Done'),
           ),
         ],
       ),
     );
   }
 
-  Widget _codeRow(String label, String code) {
+  Widget _codeRow(String label, String code, bool isAr) {
     return Row(
       children: [
         Expanded(
@@ -559,11 +691,11 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
           ),
         ),
         IconButton(
-          tooltip: 'نسخ',
+          tooltip: isAr ? 'نسخ' : 'Copy',
           icon: const Icon(Icons.copy),
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: code));
-            _show('تم النسخ');
+            _show(isAr ? 'تم النسخ' : 'Copied');
           },
         ),
       ],
@@ -572,58 +704,67 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('إنشاء مزرعة')),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            TextField(
-              controller: _farmName,
-              decoration: const InputDecoration(
-                labelText: 'اسم المزرعة *',
-                prefixIcon: Icon(Icons.agriculture),
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppLanguage.isArabic,
+      builder: (context, isAr, _) => Directionality(
+        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(isAr ? 'إنشاء مزرعة' : 'Create a farm'),
+            actions: const [LanguageToggleButton()],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              TextField(
+                controller: _farmName,
+                decoration: InputDecoration(
+                  labelText: isAr ? 'اسم المزرعة *' : 'Farm name *',
+                  prefixIcon: const Icon(Icons.agriculture),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _contact,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'رقم الهاتف أو البريد الإلكتروني *',
-                prefixIcon: Icon(Icons.contact_phone),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _contact,
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: isAr
+                      ? 'رقم الهاتف أو البريد الإلكتروني *'
+                      : 'Phone number or email *',
+                  prefixIcon: const Icon(Icons.contact_phone),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'كلمة المرور *',
-                prefixIcon: Icon(Icons.lock_outline),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _password,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: isAr ? 'كلمة المرور *' : 'Password *',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _loading ? null : _createFarm,
-                child: _loading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('إنشاء مزرعة'),
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _loading ? null : _createFarm,
+                  child: _loading
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : Text(isAr ? 'إنشاء مزرعة' : 'Create farm'),
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: _loading ? null : _resetPassword,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                foregroundColor: Colors.grey.shade700,
-                textStyle: const TextStyle(fontSize: 12),
+              TextButton(
+                onPressed: _loading ? null : _resetPassword,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: Colors.grey.shade700,
+                  textStyle: const TextStyle(fontSize: 12),
+                ),
+                child: Text(isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'),
               ),
-              child: const Text('نسيت كلمة المرور؟'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

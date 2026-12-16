@@ -13,7 +13,25 @@ enum NotificationType {
   memberJoined,
   plantDiagnosis,
   harvestReminder,
+  task,
   generalAlert,
+}
+
+Set<String> farmTaskRecipientUids({
+  required Iterable<Map<String, dynamic>> members,
+  required Iterable<String> profileUids,
+  required String senderUid,
+}) {
+  final recipients = <String>{};
+  for (final member in members) {
+    for (final field in ['user_uid', 'uid', 'user_id']) {
+      final uid = member[field]?.toString().trim() ?? '';
+      if (uid.isNotEmpty) recipients.add(uid);
+    }
+  }
+  recipients.addAll(profileUids.where((uid) => uid.trim().isNotEmpty));
+  recipients.remove(senderUid);
+  return recipients;
 }
 
 class FarmNotificationService {
@@ -54,6 +72,9 @@ class FarmNotificationService {
       case NotificationType.harvestReminder:
         typeStr = 'harvest';
         break;
+      case NotificationType.task:
+        typeStr = 'task';
+        break;
       case NotificationType.generalAlert:
         typeStr = 'general';
         break;
@@ -61,6 +82,7 @@ class FarmNotificationService {
 
     final recipients = recipientUids ?? await _recipientsFor(targetFarm, type);
     if (recipients.isEmpty) return;
+    final senderUid = FirebaseAuth.instance.currentUser!.uid;
 
     final batch = _firestore.batch();
     for (final uid in recipients.toSet()) {
@@ -73,6 +95,7 @@ class FarmNotificationService {
         'body_ar': bodyAr,
         'body_en': bodyEn,
         'type': typeStr,
+        'sender_uid': senderUid,
         'is_read': false,
         'createdAt': FieldValue.serverTimestamp(),
         'metadata': metadata ?? {},
@@ -81,33 +104,117 @@ class FarmNotificationService {
     await batch.commit();
   }
 
-  static Future<List<String>> _recipientsFor(
-    String farmCode,
-    NotificationType type,
-  ) async {
-    final currentUid = FirebaseAuth.instance.currentUser?.uid;
-    if (currentUid == null) return [];
-    final managerOnly =
-        type == NotificationType.securityLogin ||
-        type == NotificationType.memberJoined;
-    if (!FarmSessionService.isManager && !managerOnly) {
-      return [currentUid];
-    }
+  static Future<void> notifyTaskCreated({
+    required String farmCode,
+    required String taskId,
+    required String taskText,
+    required String authorName,
+  }) async {
+    final senderUid = FirebaseAuth.instance.currentUser?.uid;
+    if (senderUid == null || farmCode.trim().isEmpty) return;
 
     final members = await _firestore
         .collection('farm_members')
         .where('farm_code', isEqualTo: farmCode)
         .get();
-    return members.docs
-        .where((doc) {
-          final role = doc.data()['role']?.toString().toLowerCase();
+    final profiles = FarmSessionService.isManager
+        ? await _firestore
+              .collection('users')
+              .where('farm_code', isEqualTo: farmCode)
+              .get()
+        : null;
+    final recipientUids = farmTaskRecipientUids(
+      members: members.docs.map((member) => member.data()),
+      profileUids: profiles?.docs.map((profile) => profile.id) ?? const [],
+      senderUid: senderUid,
+    );
+    if (recipientUids.isEmpty) return;
+
+    final compactText = taskText.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final textRunes = compactText.runes.toList();
+    final preview = textRunes.length > 120
+        ? '${String.fromCharCodes(textRunes.take(120))}…'
+        : compactText;
+    final safeAuthorName = authorName.trim().isEmpty
+        ? 'مستخدم'
+        : authorName.trim();
+
+    await sendNotification(
+      farmCode: farmCode,
+      titleAr: '📋 مهمة جديدة في المزرعة',
+      titleEn: '📋 New farm task',
+      bodyAr: 'أضاف $safeAuthorName مهمة جديدة: $preview',
+      bodyEn: '$safeAuthorName added a new task: $preview',
+      type: NotificationType.task,
+      recipientUids: recipientUids.toList(),
+      metadata: {'task_id': taskId, 'author_uid': senderUid},
+    );
+  }
+
+  static Future<void> notifyMemberJoined(
+    String userName,
+    String role,
+    String farmCode,
+  ) async {
+    final roleAr = (role == 'owner' || role == 'manager') ? 'مدير' : 'عامل';
+    final roleEn = (role == 'owner' || role == 'manager')
+        ? 'Manager'
+        : 'Worker';
+    await sendNotification(
+      farmCode: farmCode,
+      titleAr: '👋 انضم عضو جديد إلى المزرعة',
+      titleEn: '👋 A new member joined the farm',
+      bodyAr: 'انضم $userName بصفة $roleAr.',
+      bodyEn: '$userName joined as a $roleEn.',
+      type: NotificationType.memberJoined,
+    );
+  }
+
+  static Future<List<String>> _recipientsFor(
+    String farmCode,
+    NotificationType type,
+  ) async {
+    if (FirebaseAuth.instance.currentUser == null) return [];
+    final managerOnly =
+        type == NotificationType.securityLogin ||
+        type == NotificationType.memberJoined;
+
+    final members = await _firestore
+        .collection('farm_members')
+        .where('farm_code', isEqualTo: farmCode)
+        .get();
+    final rolesByUid = <String, String>{};
+    for (final member in members.docs) {
+      final data = member.data();
+      final uid = data['user_uid']?.toString().trim().isNotEmpty == true
+          ? data['user_uid'].toString().trim()
+          : data['uid']?.toString().trim() ?? '';
+      if (uid.isNotEmpty) {
+        rolesByUid[uid] = data['role']?.toString().toLowerCase() ?? 'worker';
+      }
+    }
+
+    if (FarmSessionService.isManager) {
+      final profiles = await _firestore
+          .collection('users')
+          .where('farm_code', isEqualTo: farmCode)
+          .get();
+      for (final profile in profiles.docs) {
+        rolesByUid.putIfAbsent(
+          profile.id,
+          () => profile.data()['role']?.toString().toLowerCase() ?? 'worker',
+        );
+      }
+    }
+
+    return rolesByUid.entries
+        .where((entry) {
           return !managerOnly ||
-              role == 'owner' ||
-              role == 'manager' ||
-              role == 'admin';
+              entry.value == 'owner' ||
+              entry.value == 'manager' ||
+              entry.value == 'admin';
         })
-        .map((doc) => doc.data()['user_uid']?.toString() ?? '')
-        .where((uid) => uid.isNotEmpty)
+        .map((entry) => entry.key)
         .toList();
   }
 
@@ -129,12 +236,6 @@ class FarmNotificationService {
     );
     for (final alert in alerts) {
       if (alert.managerOnly && !FarmSessionService.isManager) continue;
-      if (alert.category == AgriculturalAlertCategory.cold &&
-          FarmSessionService.currentFarmData.value != null &&
-          !FarmSessionService.notifyFrost.value) {
-        continue;
-      }
-
       final template = AgriculturalWeatherAlertEngine.templateFor(
         alert.category,
         alert.forecast.date,
@@ -193,6 +294,7 @@ class FarmNotificationService {
                 ? messageEn
                 : '$messageEn in $cityNameEnglish.',
             'type': typeStr,
+            'sender_uid': uid,
             'is_read': false,
             'createdAt': FieldValue.serverTimestamp(),
             'metadata': {
@@ -227,27 +329,6 @@ class FarmNotificationService {
         });
       }
     }
-  }
-
-  /// إرسال إشعار تسجيل دخول فوري للتدقيق الأمني
-  static Future<void> notifyUserLogin(
-    String userName,
-    String role,
-    String farmCode,
-  ) async {
-    final roleAr = (role == 'owner' || role == 'manager') ? 'مدير' : 'عامل';
-    final roleEn = (role == 'owner' || role == 'manager')
-        ? 'Manager'
-        : 'Worker';
-
-    await sendNotification(
-      farmCode: farmCode,
-      titleAr: '🛡️ تسجيل دخول أمني',
-      titleEn: '🛡️ Security Login Recorded',
-      bodyAr: 'تم تسجيل الدخول بواسطة $userName بصلاحية ($roleAr).',
-      bodyEn: 'Login recorded for $userName with ($roleEn) role.',
-      type: NotificationType.securityLogin,
-    );
   }
 
   /// فحص تلقائي لدرجات الحرارة وإرسال إشعار الصقيع إن لزم

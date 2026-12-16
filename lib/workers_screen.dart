@@ -34,9 +34,29 @@ class _WorkersScreenState extends State<WorkersScreen> {
           .doc(user.uid)
           .get();
       if (userDoc.exists && mounted) {
+        final profile = userDoc.data() as Map<String, dynamic>;
+        final farmCode = profile['farm_code']?.toString() ?? '';
+        final role = profile['role']?.toString().toLowerCase();
+        final isManager = ['owner', 'manager', 'admin'].contains(role);
         setState(() {
-          currentFarmCode = userDoc['farm_code'];
+          currentFarmCode = farmCode;
         });
+        if (farmCode.isNotEmpty && isManager) {
+          try {
+            await FarmSessionService.syncFarmMembersToWorkers(farmCode);
+          } on FirebaseException catch (error) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  isArabic
+                      ? 'تعذر تحديث قائمة أعضاء المزرعة: ${error.message ?? error.code}'
+                      : 'Could not sync farm members: ${error.message ?? error.code}',
+                ),
+              ),
+            );
+          }
+        }
       }
     }
   }
@@ -183,7 +203,7 @@ class _WorkersScreenState extends State<WorkersScreen> {
         onPressed: _showAddWorkerDialog,
         child: const Icon(Icons.add, color: Colors.white),
       ),
-      body: StreamBuilder<QuerySnapshot>(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         // جلب عمال هذه المزرعة فقط بشكل مباشر وحي (Real-time)
         stream: FirebaseFirestore.instance
             .collection('workers')
@@ -194,7 +214,9 @@ class _WorkersScreenState extends State<WorkersScreen> {
             return const Center(child: CircularProgressIndicator());
           }
 
-          var docs = snapshot.data!.docs;
+          final docs = FarmSessionService.deduplicateWorkerDocuments(
+            snapshot.data!.docs,
+          );
           if (docs.isEmpty) {
             return Center(
               child: Text(
@@ -209,6 +231,28 @@ class _WorkersScreenState extends State<WorkersScreen> {
             itemCount: docs.length,
             itemBuilder: (context, index) {
               var worker = docs[index];
+              final name = worker.data()['name']?.toString() ?? '';
+              final role = worker.data()['role']?.toString() ?? 'worker';
+              final roleLabel = isArabic
+                  ? switch (role.toLowerCase()) {
+                      'manager' || 'admin' => 'مدير',
+                      'owner' => 'مالك',
+                      'worker' => 'عامل',
+                      _ => role,
+                    }
+                  : role;
+              final phone = worker.data()['phone']?.toString().trim() ?? '';
+              final email = worker.data()['email']?.toString().trim() ?? '';
+              final status = worker.data()['status']?.toString() ?? 'active';
+              final statusLabel = ['active', 'نشط'].contains(
+                status.toLowerCase(),
+              )
+                  ? (isArabic ? 'نشط' : 'Active')
+                  : (isArabic ? 'غير نشط' : 'Inactive');
+              final salary = worker.data()['salary'];
+              final contact = [phone, email]
+                  .where((value) => value.isNotEmpty)
+                  .join(' · ');
               return Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: ListTile(
@@ -216,12 +260,45 @@ class _WorkersScreenState extends State<WorkersScreen> {
                     backgroundColor: Colors.green,
                     child: Icon(Icons.person, color: Colors.white),
                   ),
-                  title: Text(
-                    worker['name'],
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  title: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8EAF6),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          roleLabel,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF3949AB),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   subtitle: Text(
-                    '${isArabic ? 'الراتب:' : 'Salary:'} \$${worker['salary']}',
+                    [
+                      isArabic
+                          ? 'الحالة: $statusLabel'
+                          : 'Status: $statusLabel',
+                      if (contact.isNotEmpty) contact,
+                      '${isArabic ? 'الراتب:' : 'Salary:'} \$${salary ?? 0}',
+                    ].join(' · '),
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -230,9 +307,11 @@ class _WorkersScreenState extends State<WorkersScreen> {
                         icon: const Icon(Icons.edit, color: Colors.blue),
                         onPressed: () => _editWorker(
                           worker.id,
-                          worker['name'],
-                          worker['salary'],
-                          worker['role'],
+                          name,
+                          salary is num
+                              ? salary.toDouble()
+                              : double.tryParse(salary?.toString() ?? '') ?? 0,
+                          role,
                         ),
                       ),
                     ],
