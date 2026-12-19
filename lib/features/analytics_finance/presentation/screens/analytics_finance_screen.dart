@@ -1,9 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../../../core/farm_session_service.dart';
 import '../../../../core/terra_theme.dart';
 import '../../../../shared/widgets/farm_empty_state.dart';
+
+bool shouldShowProductionPieLabel({
+  required double percentage,
+  required double zoomScale,
+  required bool expanded,
+}) => expanded || zoomScale >= 1.3 || percentage >= 8;
 
 class AnalyticsFinanceScreen extends StatefulWidget {
   final bool isArabic;
@@ -16,6 +24,8 @@ class AnalyticsFinanceScreen extends StatefulWidget {
 class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
   String viewType = 'شهر';
   DateTime selectedDate = DateTime.now();
+  double _productionChartZoom = 1;
+  bool _isProductionChartExpanded = false;
 
   static double _toDouble(dynamic val) {
     if (val == null) return 0.0;
@@ -92,11 +102,12 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
   @override
   Widget build(BuildContext context) {
     final isAr = widget.isArabic;
+    final theme = Theme.of(context);
 
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: TerraTheme.mist,
+        backgroundColor: TerraTheme.pageBackground(context),
         appBar: AppBar(
           title: Text(
             isAr ? "التحليل المالي والإنتاجي" : "Financial & Yield Analytics",
@@ -114,7 +125,7 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                     shadowColor: TerraTheme.ink.withValues(alpha: 0.07),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: Colors.grey.shade200),
+                      side: BorderSide(color: TerraTheme.borderColor(context)),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
@@ -129,10 +140,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                   isAr
                                       ? "📊 التكلفة مقابل المبيعات لكل محصول"
                                       : "📊 Cost vs Sales per Crop",
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 14,
-                                    color: Color(0xFF1B5E20),
+                                    color: theme.colorScheme.onSurface,
                                   ),
                                 ),
                               ),
@@ -168,7 +179,7 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                     shadowColor: TerraTheme.ink.withValues(alpha: 0.07),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: Colors.grey.shade200),
+                      side: BorderSide(color: TerraTheme.borderColor(context)),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
@@ -182,10 +193,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                 isAr
                                     ? "📈 منحنى صافي الأرباح"
                                     : "📈 Net Profit Trend",
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
-                                  color: Color(0xFF1B5E20),
+                                  color: theme.colorScheme.onSurface,
                                 ),
                               ),
                               Container(
@@ -194,15 +205,15 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE8F5E9),
+                                  color: TerraTheme.raisedSurfaceColor(context),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: DropdownButton<String>(
                                   value: viewType,
                                   underline: const SizedBox(),
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.keyboard_arrow_down_rounded,
-                                    color: Color(0xFF2E7D32),
+                                    color: theme.colorScheme.primary,
                                     size: 18,
                                   ),
                                   items: [
@@ -210,10 +221,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                       value: 'شهر',
                                       child: Text(
                                         isAr ? 'عرض شهري' : 'Monthly View',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF2E7D32),
+                                          color: theme.colorScheme.primary,
                                         ),
                                       ),
                                     ),
@@ -221,10 +232,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                       value: 'سنة',
                                       child: Text(
                                         isAr ? 'عرض سنوي' : 'Yearly View',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF2E7D32),
+                                          color: theme.colorScheme.primary,
                                         ),
                                       ),
                                     ),
@@ -245,9 +256,12 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                             ],
                           ),
                           const SizedBox(height: 16),
-                          SizedBox(
-                            height: 220,
-                            child: _buildCropTypeChart(isAr),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: SizedBox(
+                              height: 220,
+                              child: _buildCropTypeChart(isAr),
+                            ),
                           ),
                         ],
                       ),
@@ -261,7 +275,7 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                     shadowColor: TerraTheme.ink.withValues(alpha: 0.07),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: Colors.grey.shade200),
+                      side: BorderSide(color: TerraTheme.borderColor(context)),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
@@ -285,7 +299,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+          style: TextStyle(
+            fontSize: 11,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -303,8 +320,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                 .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+          return Center(
+            child: CircularProgressIndicator(
+              color: Theme.of(context).colorScheme.primary,
+            ),
           );
         }
         if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
@@ -313,7 +332,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
               isAr
                   ? 'لا توجد بيانات محاصيل للمقارنة المالية'
                   : 'No crop data available for financial comparison',
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
             ),
           );
         }
@@ -340,7 +362,9 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                   show: true,
                   drawVerticalLine: false,
                   getDrawingHorizontalLine: (value) => FlLine(
-                    color: TerraTheme.line.withValues(alpha: 0.72),
+                    color: TerraTheme.borderColor(
+                      context,
+                    ).withValues(alpha: 0.72),
                     strokeWidth: 1,
                   ),
                 ),
@@ -356,7 +380,7 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                             : value.toStringAsFixed(0),
                         style: TextStyle(
                           fontSize: 9,
-                          color: TerraTheme.blue.withValues(alpha: 0.62),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -380,7 +404,9 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: TerraTheme.ink.withValues(alpha: 0.78),
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -442,8 +468,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                 .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+          return Center(
+            child: CircularProgressIndicator(
+              color: Theme.of(context).colorScheme.primary,
+            ),
           );
         }
         var crops = snapshot.hasData ? snapshot.data!.docs : [];
@@ -501,7 +529,9 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                   show: true,
                   drawVerticalLine: false,
                   getDrawingHorizontalLine: (value) => FlLine(
-                    color: TerraTheme.line.withValues(alpha: 0.72),
+                    color: TerraTheme.borderColor(
+                      context,
+                    ).withValues(alpha: 0.72),
                     strokeWidth: 1,
                   ),
                 ),
@@ -509,7 +539,9 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                   horizontalLines: [
                     HorizontalLine(
                       y: 0,
-                      color: TerraTheme.ink.withValues(alpha: 0.55),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
                       strokeWidth: 1.2,
                       dashArray: [6, 4],
                       label: HorizontalLineLabel(
@@ -517,7 +549,7 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                         alignment: Alignment.topRight,
                         style: TextStyle(
                           fontSize: 9,
-                          color: TerraTheme.ink.withValues(alpha: 0.7),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         labelResolver: (_) => isAr ? 'تعادل' : 'Break-even',
                       ),
@@ -534,7 +566,7 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                         _formatAxisValue(value),
                         style: TextStyle(
                           fontSize: 9,
-                          color: TerraTheme.blue.withValues(alpha: 0.62),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -553,7 +585,9 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                                 : '$val/${selectedDate.month}',
                             style: TextStyle(
                               fontSize: 10,
-                              color: TerraTheme.blue.withValues(alpha: 0.70),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         );
@@ -647,8 +681,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                 .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+          return Center(
+            child: CircularProgressIndicator(
+              color: Theme.of(context).colorScheme.primary,
+            ),
           );
         }
 
@@ -675,7 +711,10 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
                 isAr
                     ? 'لا توجد بيانات محاصيل كافية لحساب التوزيع'
                     : 'Insufficient crop data to calculate distribution',
-                style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               ),
             ),
           );
@@ -696,37 +735,124 @@ class _AnalyticsFinanceScreenState extends State<AnalyticsFinanceScreen> {
               isAr
                   ? "🥧 توزيع الإنتاج حسب المحصول"
                   : "🥧 Yield Distribution by Crop",
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
-                color: Color(0xFF1B5E20),
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 224,
-              child: PieChart(
-                PieChartData(
-                  sectionsSpace: 2,
-                  centerSpaceRadius: 46,
-                  centerSpaceColor: TerraTheme.paper,
-                  sections: dataMap.entries.map((entry) {
-                    int index = dataMap.keys.toList().indexOf(entry.key);
-                    double percentage = (entry.value / total) * 100;
-                    return PieChartSectionData(
-                      value: entry.value,
-                      title: '${entry.key}\n${percentage.toStringAsFixed(0)}%',
-                      titleStyle: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                      color: colors[index % colors.length],
-                      radius: 60,
-                    );
-                  }).toList(),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: isAr ? 'تصغير' : 'Zoom out',
+                  onPressed: _productionChartZoom <= 0.8
+                      ? null
+                      : () => setState(() {
+                          _productionChartZoom = (_productionChartZoom - 0.2)
+                              .clamp(0.8, 1.8)
+                              .toDouble();
+                        }),
+                  icon: const Icon(Icons.remove_rounded),
+                  visualDensity: VisualDensity.compact,
                 ),
-              ),
+                IconButton(
+                  tooltip: isAr ? 'تكبير' : 'Zoom in',
+                  onPressed: _productionChartZoom >= 1.8
+                      ? null
+                      : () => setState(() {
+                          _productionChartZoom = (_productionChartZoom + 0.2)
+                              .clamp(0.8, 1.8)
+                              .toDouble();
+                        }),
+                  icon: const Icon(Icons.add_rounded),
+                  visualDensity: VisualDensity.compact,
+                ),
+                IconButton(
+                  tooltip: isAr ? 'إعادة ضبط التكبير' : 'Reset zoom',
+                  onPressed: _productionChartZoom == 1
+                      ? null
+                      : () => setState(() => _productionChartZoom = 1),
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  visualDensity: VisualDensity.compact,
+                ),
+                IconButton(
+                  tooltip: _isProductionChartExpanded
+                      ? (isAr ? 'تصغير الرسم' : 'Collapse chart')
+                      : (isAr ? 'توسيع الرسم' : 'Expand chart'),
+                  onPressed: () => setState(
+                    () => _isProductionChartExpanded =
+                        !_isProductionChartExpanded,
+                  ),
+                  icon: Icon(
+                    _isProductionChartExpanded
+                        ? Icons.fullscreen_exit_rounded
+                        : Icons.fullscreen_rounded,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final chartScale =
+                    _productionChartZoom *
+                    (_isProductionChartExpanded ? 1.2 : 1);
+                final sectionRadius = math.min(
+                  60 * chartScale,
+                  constraints.maxWidth / 2 - 12,
+                );
+                final centerRadius = math.min(
+                  46 * chartScale,
+                  sectionRadius * 0.7,
+                );
+                final chartHeight = _isProductionChartExpanded
+                    ? 360.0
+                    : 224 * _productionChartZoom;
+
+                return AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeInOut,
+                  child: SizedBox(
+                    height: chartHeight,
+                    child: PieChart(
+                      PieChartData(
+                        sectionsSpace: 2,
+                        centerSpaceRadius: centerRadius,
+                        centerSpaceColor: TerraTheme.surfaceColor(context),
+                        sections: dataMap.entries.map((entry) {
+                          final index = dataMap.keys.toList().indexOf(
+                            entry.key,
+                          );
+                          final percentage = (entry.value / total) * 100;
+                          final showLabel = shouldShowProductionPieLabel(
+                            percentage: percentage,
+                            zoomScale: _productionChartZoom,
+                            expanded: _isProductionChartExpanded,
+                          );
+                          return PieChartSectionData(
+                            value: entry.value,
+                            title:
+                                '${entry.key}\n${percentage.toStringAsFixed(0)}%',
+                            showTitle: showLabel,
+                            titleStyle: TextStyle(
+                              fontSize: (10 * chartScale)
+                                  .clamp(10, 14)
+                                  .toDouble(),
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                            color: colors[index % colors.length],
+                            radius: sectionRadius,
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ],
         );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:terralogic/core/farm_session_service.dart';
+import 'package:terralogic/core/terra_theme.dart';
 
 class FarmSettingsScreen extends StatefulWidget {
   const FarmSettingsScreen({super.key, this.isArabic = true});
@@ -71,7 +72,7 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF7F9F7),
+        backgroundColor: TerraTheme.pageBackground(context),
         appBar: AppBar(
           title: Text(
             isAr ? 'إعدادات المزرعة' : 'Farm settings',
@@ -126,7 +127,7 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
                         ? 'تاريخ الإنشاء: ${_formatTimestamp(farmData['createdAt'])}'
                         : 'Created: ${_formatTimestamp(farmData['createdAt'])}',
                     style: TextStyle(
-                      color: Colors.blueGrey.shade600,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 12,
                     ),
                   ),
@@ -252,10 +253,10 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.lock_outline_rounded,
                   size: 42,
-                  color: Colors.blueGrey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -446,7 +447,9 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
 
   Widget _buildDeleteFarmSection(bool isAr, String farmName, String farmCode) {
     return Card(
-      color: const Color(0xFFFFF8F6),
+      color: TerraTheme.isDark(context)
+          ? TerraTheme.darkRaisedSurface
+          : const Color(0xFFFFF8F6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: Colors.red.shade200),
@@ -547,7 +550,7 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(color: TerraTheme.borderColor(context)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -556,15 +559,19 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
           children: [
             Row(
               children: [
-                Icon(icon, color: const Color(0xFF2E7D32), size: 22),
+                Icon(
+                  icon,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 22,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
-                      color: Color(0xFF1B5E20),
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                 ),
@@ -573,7 +580,10 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const Divider(height: 20),
             ...children,
@@ -594,7 +604,9 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
     int selectedPeopleCount = 0,
     bool isDanger = false,
   }) {
-    final color = isDanger ? Colors.red.shade700 : const Color(0xFF2E7D32);
+    final color = isDanger
+        ? Colors.red.shade700
+        : Theme.of(context).colorScheme.primary;
     return Row(
       children: [
         Expanded(
@@ -608,7 +620,10 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
             ),
             subtitle: Text(
               subtitle,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             value: value,
             onChanged: _isSaving ? null : onChanged,
@@ -628,7 +643,7 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
                 icon: Icon(
                   Icons.groups_2_outlined,
                   color: selectedPeopleCount == 0
-                      ? Colors.blueGrey.shade600
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
                       : color,
                 ),
               ),
@@ -678,7 +693,7 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
                         ? 'اترك القائمة فارغة للسماح لجميع العمال عند تفعيل الصلاحية.'
                         : 'Leave the list empty to allow all workers when this permission is enabled.',
                     style: TextStyle(
-                      color: Colors.blueGrey.shade700,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 12,
                     ),
                   ),
@@ -807,7 +822,10 @@ class _FarmSettingsScreenState extends State<FarmSettingsScreen> {
               children: [
                 Text(
                   label,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(

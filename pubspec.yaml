@@ -21,10 +21,12 @@ dependencies:
   tflite_flutter: ^0.12.1  # لتشغيل نموذج الذكاء الاصطناعي
   image: ^4.1.7          # لمعالجة الصورة وتغيير أبعادها لتناسب النموذج
   html: ^0.15.4
-  xml: ^7.0.1
+  xml: ^6.5.0
   shared_preferences: ^2.2.0 # لحفظ بيانات التطبيق محلياً
   url_launcher: ^6.3.2
   flutter_svg: ^2.0.17
+  file_picker: ^11.0.3
+  excel: ^4.0.6
 
 dev_dependencies:
   flutter_test:

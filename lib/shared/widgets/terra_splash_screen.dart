@@ -14,8 +14,8 @@ class TerraSplashScreen extends StatelessWidget {
       backgroundColor: TerraTheme.mist,
       body: SizedBox.expand(
         child: Image.asset(
-          'assets/images/splash_screen.png',
-          fit: BoxFit.cover,
+          'assets/images/splash_screen.jpeg',
+          fit: BoxFit.contain,
           alignment: Alignment.center,
           errorBuilder: (context, error, stackTrace) {
             developer.log(

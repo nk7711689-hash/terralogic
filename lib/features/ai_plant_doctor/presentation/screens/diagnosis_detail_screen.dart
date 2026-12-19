@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:terralogic/core/terra_theme.dart';
 
 class DiagnosisDetailScreen extends StatelessWidget {
   const DiagnosisDetailScreen({
@@ -103,7 +104,10 @@ class DiagnosisDetailScreen extends StatelessWidget {
   }
 
   String get _noteCategory =>
-      _firstNonEmpty([record['note_category'], record['observation_category']]) ??
+      _firstNonEmpty([
+        record['note_category'],
+        record['observation_category'],
+      ]) ??
       '';
 
   String get _performedBy =>
@@ -137,24 +141,23 @@ class DiagnosisDetailScreen extends StatelessWidget {
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F8F5),
+        backgroundColor: TerraTheme.pageBackground(context),
         appBar: AppBar(
           title: Text(isArabic ? 'تفاصيل التشخيص' : 'Diagnosis details'),
           backgroundColor: Colors.transparent,
-          foregroundColor: const Color(0xFF173D32),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(20),
-              child: SizedBox(height: 240, child: _buildPlantImage()),
+              child: SizedBox(height: 240, child: _buildPlantImage(context)),
             ),
             const SizedBox(height: 22),
             Text(
               isArabic ? 'النبات' : 'Plant',
-              style: const TextStyle(
-                color: Color(0xFF678075),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -164,8 +167,8 @@ class DiagnosisDetailScreen extends StatelessWidget {
               _plantName.isEmpty
                   ? (isArabic ? 'نبات غير محدد' : 'Plant not specified')
                   : _plantName,
-              style: const TextStyle(
-                color: Color(0xFF173D32),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
               ),
@@ -173,8 +176,8 @@ class DiagnosisDetailScreen extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               isArabic ? 'التشخيص' : 'Diagnosis',
-              style: const TextStyle(
-                color: Color(0xFF678075),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -184,8 +187,8 @@ class DiagnosisDetailScreen extends StatelessWidget {
               _diagnosis.isEmpty
                   ? (isArabic ? 'التشخيص غير متوفر' : 'Diagnosis unavailable')
                   : _diagnosis,
-              style: const TextStyle(
-                color: Color(0xFF1B5E20),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
                 fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
@@ -242,7 +245,7 @@ class DiagnosisDetailScreen extends StatelessWidget {
         '';
   }
 
-  Widget _buildPlantImage() {
+  Widget _buildPlantImage(BuildContext context) {
     final imageUrl = _firstNonEmpty([
       record['image_url'],
       record['imageUrl'],
@@ -254,7 +257,8 @@ class DiagnosisDetailScreen extends StatelessWidget {
         imageUrl,
         width: double.infinity,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => _imagePlaceholder(),
+        errorBuilder: (context, error, stackTrace) =>
+            _imagePlaceholder(context),
       );
     }
 
@@ -267,22 +271,23 @@ class DiagnosisDetailScreen extends StatelessWidget {
         File(imagePath),
         width: double.infinity,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => _imagePlaceholder(),
+        errorBuilder: (context, error, stackTrace) =>
+            _imagePlaceholder(context),
       );
     }
-    return _imagePlaceholder();
+    return _imagePlaceholder(context);
   }
 
-  Widget _imagePlaceholder() {
+  Widget _imagePlaceholder(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: const Color(0xFFE8F4E9),
+      color: TerraTheme.raisedSurfaceColor(context),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.image_not_supported_outlined,
-            color: Color(0xFF6B837A),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             size: 38,
           ),
           const SizedBox(height: 8),
@@ -290,7 +295,10 @@ class DiagnosisDetailScreen extends StatelessWidget {
             isArabic
                 ? 'لم تُحفظ صورة لهذا التشخيص'
                 : 'No image was saved for this diagnosis',
-            style: const TextStyle(color: Color(0xFF6B837A), fontSize: 12),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
           ),
         ],
       ),
@@ -351,14 +359,14 @@ class _DetailSection extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: TerraTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE3EDE5)),
+        border: Border.all(color: TerraTheme.borderColor(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 19, color: const Color(0xFF497564)),
+          Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -366,8 +374,8 @@ class _DetailSection extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: Color(0xFF497564),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -375,8 +383,8 @@ class _DetailSection extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: Color(0xFF263B32),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14,
                     height: 1.45,
                   ),
@@ -405,7 +413,11 @@ class _MetadataRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: const Color(0xFF678075)),
+        Icon(
+          icon,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -413,8 +425,8 @@ class _MetadataRow extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
-                  color: Color(0xFF678075),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -422,8 +434,8 @@ class _MetadataRow extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 value,
-                style: const TextStyle(
-                  color: Color(0xFF263B32),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),

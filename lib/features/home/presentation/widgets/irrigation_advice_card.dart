@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/features/weather_climate/data/irrigation_weather_service.dart';
 import 'package:terralogic/features/weather_climate/data/weather_location.dart';
 
@@ -52,18 +53,21 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
   @override
   Widget build(BuildContext context) {
     final isArabic = widget.isArabic;
+    final isDark = TerraTheme.isDark(context);
     final location = jordanWeatherLocations[_locationKey]!;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Colors.white, Color(0xFFF0F7F1)],
+        gradient: LinearGradient(
+          colors: isDark
+              ? [TerraTheme.darkSurface, TerraTheme.darkRaisedSurface]
+              : [Colors.white, const Color(0xFFF0F7F1)],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFDCEAE0)),
+        border: Border.all(color: TerraTheme.borderColor(context)),
         boxShadow: [
           BoxShadow(
             color: _forest.withValues(alpha: 0.07),
@@ -80,11 +84,14 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
               Container(
                 width: 42,
                 height: 42,
-                decoration: const BoxDecoration(
-                  color: _paleGreen,
+                decoration: BoxDecoration(
+                  color: TerraTheme.raisedSurfaceColor(context),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.water_drop_rounded, color: _forest),
+                child: Icon(
+                  Icons.water_drop_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -95,8 +102,8 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                       isArabic
                           ? 'إرشاد الري اليومي'
                           : 'Daily Irrigation Advice',
-                      style: const TextStyle(
-                        color: Color(0xFF173D32),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
@@ -108,13 +115,13 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                 child: DropdownButton<String>(
                   value: _locationKey,
                   isDense: true,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.location_on_outlined,
-                    color: _forest,
+                    color: Theme.of(context).colorScheme.primary,
                     size: 17,
                   ),
-                  style: const TextStyle(
-                    color: _forest,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -142,16 +149,16 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                     LinearProgressIndicator(
                       minHeight: 3,
                       borderRadius: BorderRadius.circular(4),
-                      color: _forest,
-                      backgroundColor: _paleGreen,
+                      color: Theme.of(context).colorScheme.primary,
+                      backgroundColor: TerraTheme.raisedSurfaceColor(context),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       isArabic
                           ? 'جارٍ تحميل بيانات الطقس في ${location.nameAr}...'
                           : 'Loading weather for ${location.nameEn}...',
-                      style: const TextStyle(
-                        color: Color(0xFF6B837A),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 11,
                       ),
                     ),
@@ -166,8 +173,10 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                         isArabic
                             ? 'تعذر تحميل الطقس. تحقق من الاتصال وحاول مجدداً.'
                             : 'Weather could not be loaded. Check your connection and retry.',
-                        style: const TextStyle(
-                          color: Color(0xFF805B20),
+                        style: TextStyle(
+                          color: isDark
+                              ? const Color(0xFFE7C784)
+                              : const Color(0xFF805B20),
                           fontSize: 11.5,
                           height: 1.4,
                         ),
@@ -176,7 +185,10 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                     IconButton(
                       tooltip: isArabic ? 'إعادة المحاولة' : 'Retry',
                       onPressed: _reloadWeather,
-                      icon: const Icon(Icons.refresh_rounded, color: _forest),
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ],
                 );
@@ -188,7 +200,9 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: _adviceBackground(advice.type),
+                  color: isDark
+                      ? TerraTheme.darkRaisedSurface
+                      : _adviceBackground(advice.type),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
@@ -196,7 +210,12 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                   children: [
                     Icon(
                       _adviceIcon(advice.type),
-                      color: _adviceColor(advice.type),
+                      color: isDark
+                          ? (advice.type == IrrigationAdviceType.dry ||
+                                    advice.type == IrrigationAdviceType.moderate
+                                ? TerraTheme.darkGreen
+                                : const Color(0xFFFFC45C))
+                          : _adviceColor(advice.type),
                       size: 20,
                     ),
                     const SizedBox(width: 9),
@@ -207,7 +226,13 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                           Text(
                             advice.title(isArabic),
                             style: TextStyle(
-                              color: _adviceColor(advice.type),
+                              color: isDark
+                                  ? (advice.type == IrrigationAdviceType.dry ||
+                                            advice.type ==
+                                                IrrigationAdviceType.moderate
+                                        ? TerraTheme.darkGreen
+                                        : const Color(0xFFFFC45C))
+                                  : _adviceColor(advice.type),
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),
@@ -215,8 +240,8 @@ class _IrrigationAdviceCardState extends State<IrrigationAdviceCard> {
                           const SizedBox(height: 3),
                           Text(
                             advice.message(isArabic),
-                            style: const TextStyle(
-                              color: Color(0xFF40574E),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 11,
                               height: 1.4,
                             ),

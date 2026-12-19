@@ -45,7 +45,7 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F8F5),
+        backgroundColor: TerraTheme.pageBackground(context),
         appBar: AppBar(
           title: Text(
             isArabic ? 'أخبار وأسعار السوق' : 'Market News',
@@ -136,19 +136,32 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF3DB),
+        color: TerraTheme.isDark(context)
+            ? TerraTheme.darkRaisedSurface
+            : const Color(0xFFFFF3DB),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFEBD8B3)),
+        border: Border.all(
+          color: TerraTheme.isDark(context)
+              ? TerraTheme.darkBorder
+              : const Color(0xFFEBD8B3),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off_rounded, color: Color(0xFF8A6425)),
+          Icon(
+            Icons.cloud_off_rounded,
+            color: TerraTheme.isDark(context)
+                ? const Color(0xFFE7C784)
+                : const Color(0xFF8A6425),
+          ),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: Color(0xFF6B5A3D),
+              style: TextStyle(
+                color: TerraTheme.isDark(context)
+                    ? TerraTheme.darkText
+                    : const Color(0xFF6B5A3D),
                 fontSize: 12,
                 height: 1.4,
               ),
@@ -163,16 +176,19 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: TerraTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE1ECE3)),
+        border: Border.all(color: TerraTheme.borderColor(context)),
       ),
       child: Text(
         isArabic
             ? 'لا توجد أخبار محفوظة للعرض حالياً.'
             : 'No saved news is available to display.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.grey.shade700, height: 1.5),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          height: 1.5,
+        ),
       ),
     );
   }
@@ -210,10 +226,10 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 1,
       shadowColor: TerraTheme.forest.withValues(alpha: 0.06),
-      color: Colors.white,
+      color: TerraTheme.surfaceColor(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(17),
-        side: const BorderSide(color: Color(0xFFE1ECE3)),
+        side: BorderSide(color: TerraTheme.borderColor(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -241,7 +257,7 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                     Text(
                       _formatPublishedAt(article['published_at'], isArabic),
                       style: TextStyle(
-                        color: Colors.grey.shade600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 11,
                       ),
                     ),
@@ -250,8 +266,8 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                       title,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF173D32),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 15,
                         height: 1.35,
                         fontWeight: FontWeight.w700,
@@ -264,7 +280,7 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.grey.shade700,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                           height: 1.35,
                         ),
@@ -276,8 +292,8 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                         source,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF134E26),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -305,10 +321,10 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
     return Card(
       elevation: 1,
       shadowColor: TerraTheme.forest.withValues(alpha: 0.06),
-      color: Colors.white,
+      color: TerraTheme.surfaceColor(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Color(0xFFE1ECE3)),
+        side: BorderSide(color: TerraTheme.borderColor(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -321,8 +337,8 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
             if (source.isNotEmpty)
               Text(
                 source,
-                style: const TextStyle(
-                  color: Color(0xFF134E26),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -335,16 +351,16 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F4E9),
+                  color: TerraTheme.raisedSurfaceColor(context),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.sell_outlined,
                       size: 15,
-                      color: Color(0xFF134E26),
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                     const SizedBox(width: 5),
                     Flexible(
@@ -352,8 +368,8 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
                         '${isArabic ? 'التصنيف' : 'Category'}: $category',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF134E26),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -366,8 +382,8 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
             const SizedBox(height: 7),
             Text(
               title,
-              style: const TextStyle(
-                color: Color(0xFF173D32),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 21,
                 height: 1.4,
                 fontWeight: FontWeight.w800,
@@ -376,16 +392,19 @@ class _MarketNewsScreenState extends State<MarketNewsScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.schedule_rounded,
                   size: 16,
-                  color: Color(0xFF6B837A),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     _formatPublishedAt(article['published_at'], isArabic),
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],

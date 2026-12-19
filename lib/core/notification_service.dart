@@ -34,8 +34,152 @@ Set<String> farmTaskRecipientUids({
   return recipients;
 }
 
+DateTime? parseHarvestDate(dynamic value) {
+  if (value is Timestamp) return value.toDate();
+  if (value is DateTime) return value;
+  final dateString = value?.toString().trim() ?? '';
+  if (dateString.isEmpty || dateString == '-') return null;
+  return DateTime.tryParse(dateString);
+}
+
+bool harvestDateWithin48Hours(DateTime harvestDate, DateTime now) =>
+    harvestDate.isAfter(now) &&
+    !harvestDate.isAfter(now.add(const Duration(hours: 48)));
+
+Set<String> harvestReminderRecipientUids(Map<String, String> rolesByUid) =>
+    rolesByUid.entries
+        .where(
+          (entry) =>
+              entry.key.trim().isNotEmpty &&
+              (entry.value.trim().toLowerCase() == 'owner' ||
+                  entry.value.trim().toLowerCase() == 'manager'),
+        )
+        .map((entry) => entry.key)
+        .toSet();
+
 class FarmNotificationService {
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  static bool _canCheckHarvestsForFarm(String farmCode) =>
+      FirebaseAuth.instance.currentUser != null &&
+      FarmSessionService.currentFarmCode.trim() == farmCode &&
+      FarmSessionService.canManageFarmSettings;
+
+  static Future<int> checkUpcomingHarvestReminders({
+    required String farmCode,
+    DateTime? now,
+    bool Function()? shouldContinue,
+  }) async {
+    final targetFarm = farmCode.trim();
+    final senderUid = FirebaseAuth.instance.currentUser?.uid;
+    if (targetFarm.isEmpty || senderUid == null) return 0;
+
+    bool canContinue() =>
+        (shouldContinue?.call() ?? true) &&
+        _canCheckHarvestsForFarm(targetFarm) &&
+        FirebaseAuth.instance.currentUser?.uid == senderUid;
+
+    if (!canContinue()) return 0;
+
+    final currentTime = now ?? DateTime.now();
+    final crops = await _firestore
+        .collection('crops')
+        .where('farm_code', isEqualTo: targetFarm)
+        .get();
+    final members = await _firestore
+        .collection('farm_members')
+        .where('farm_code', isEqualTo: targetFarm)
+        .get();
+    final profiles = await _firestore
+        .collection('users')
+        .where('farm_code', isEqualTo: targetFarm)
+        .get();
+    if (!canContinue()) return 0;
+
+    final rolesByUid = <String, String>{};
+    for (final member in members.docs) {
+      final data = member.data();
+      final uid = [data['user_uid'], data['uid'], data['user_id']]
+          .map((value) => value?.toString().trim() ?? '')
+          .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+      if (uid.isNotEmpty) {
+        rolesByUid[uid] = data['role']?.toString() ?? 'worker';
+      }
+    }
+    for (final profile in profiles.docs) {
+      rolesByUid[profile.id] = profile.data()['role']?.toString() ?? 'worker';
+    }
+    final recipients = harvestReminderRecipientUids(rolesByUid);
+    if (recipients.isEmpty || !canContinue()) return 0;
+
+    var notificationsCreated = 0;
+    for (final crop in crops.docs) {
+      final cropData = crop.data();
+      final harvestDate = parseHarvestDate(cropData['harvestDate']);
+      if (harvestDate == null ||
+          !harvestDateWithin48Hours(harvestDate, currentTime)) {
+        continue;
+      }
+
+      final cropName = cropData['name']?.toString().trim().isNotEmpty == true
+          ? cropData['name'].toString().trim()
+          : 'Crop';
+      final harvestDateLabel = harvestDate.toIso8601String().split('T').first;
+      final harvestDateKey =
+          '${harvestDate.year.toString().padLeft(4, '0')}-'
+          '${harvestDate.month.toString().padLeft(2, '0')}-'
+          '${harvestDate.day.toString().padLeft(2, '0')}';
+
+      for (final recipientUid in recipients) {
+        if (!canContinue()) {
+          return notificationsCreated;
+        }
+
+        final dedupeKey = base64Url
+            .encode(
+              utf8.encode(
+                '$targetFarm|${crop.id}|$harvestDateKey|$recipientUid',
+              ),
+            )
+            .replaceAll('=', '');
+        final reference = _firestore
+            .collection('notifications')
+            .doc('harvest_$dedupeKey');
+        final created = await _firestore.runTransaction<bool>((
+          transaction,
+        ) async {
+          final existing = await transaction.get(reference);
+          if (existing.exists) return false;
+          transaction.set(reference, {
+            'farm_code': targetFarm,
+            'recipient_uid': recipientUid,
+            'title_ar': '🌾 تذكير بموعد الحصاد',
+            'title_en': '🌾 Harvest reminder',
+            'body_ar':
+                'موعد حصاد محصول $cropName خلال 48 ساعة '
+                '(بتاريخ $harvestDateLabel).',
+            'body_en':
+                '$cropName is due for harvest within 48 hours '
+                '($harvestDateLabel).',
+            'type': 'harvest',
+            'sender_uid': senderUid,
+            'is_read': false,
+            'createdAt': FieldValue.serverTimestamp(),
+            'metadata': {
+              'crop_id': crop.id,
+              'crop_name': cropName,
+              'harvest_date': harvestDateKey,
+              'alert_key': 'harvest_${crop.id}_$harvestDateKey',
+            },
+          });
+          return true;
+        });
+        if (created) notificationsCreated++;
+      }
+    }
+
+    return notificationsCreated;
+  }
 
   /// إرسال إشعار جديد إلى مزرعة معينة
   static Future<void> sendNotification({

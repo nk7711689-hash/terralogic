@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:terralogic/core/cloudinary_service.dart';
 import 'package:terralogic/core/farm_session_service.dart';
+import 'package:terralogic/core/terra_theme.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key, this.isArabic = true});
@@ -21,6 +22,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _imagePicker = ImagePicker();
+  final Map<String, Future<Map<String, dynamic>?>> _joinedWorkerFutures = {};
   bool _isSaving = false;
   bool _isUploadingPhoto = false;
 
@@ -71,23 +73,29 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                           children: [
                             CircleAvatar(
                               radius: 54,
-                              backgroundColor: const Color(0xFFE5F0E5),
+                              backgroundColor: TerraTheme.raisedSurfaceColor(
+                                context,
+                              ),
                               child: ClipOval(
                                 child: photoUrl.isEmpty
-                                    ? const Icon(
+                                    ? Icon(
                                         Icons.person_rounded,
                                         size: 56,
-                                        color: Color(0xFF1B5E20),
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
                                       )
                                     : Image.network(
                                         photoUrl,
                                         width: 108,
                                         height: 108,
                                         fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) => const Icon(
+                                        errorBuilder: (_, _, _) => Icon(
                                           Icons.person_rounded,
                                           size: 56,
-                                          color: Color(0xFF1B5E20),
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
                                         ),
                                       ),
                               ),
@@ -126,7 +134,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(color: Colors.grey.shade200),
+                          side: BorderSide(
+                            color: TerraTheme.borderColor(context),
+                          ),
                         ),
                         child: Column(
                           children: [
@@ -195,8 +205,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     required String value,
   }) {
     return ListTile(
-      leading: Icon(icon, color: const Color(0xFF2E7D32)),
-      title: Text(label, style: TextStyle(color: Colors.blueGrey.shade600)),
+      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+      title: Text(
+        label,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
       subtitle: Text(
         value,
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
@@ -473,6 +486,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             membershipData['farm_name']?.toString() ??
             farmCode;
         final role = membershipData['role']?.toString() ?? 'worker';
+        final workerFuture = _joinedWorkerFutures.putIfAbsent(
+          '${farmCode}_${user.uid}',
+          () => _loadJoinedFarmWorker(farmCode, user.uid),
+        );
         return Card(
           margin: const EdgeInsets.symmetric(vertical: 4),
           child: ListTile(
@@ -482,11 +499,78 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               color: Color(0xFF1B5E20),
             ),
             title: Text(farmName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              '$farmCode · ${_localizedRole(role, isAr)}'
-              '${isCurrent ? (isAr ? ' · الحالية' : ' · Current') : ''}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$farmCode · ${_localizedRole(role, isAr)}'
+                  '${isCurrent ? (isAr ? ' · الحالية' : ' · Current') : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                FutureBuilder<Map<String, dynamic>?>(
+                  future: workerFuture,
+                  builder: (context, workerSnapshot) {
+                    if (workerSnapshot.hasError) {
+                      return Text(
+                        isAr
+                            ? 'تعذر تحميل تفاصيل الراتب'
+                            : 'Could not load salary details',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 12,
+                        ),
+                      );
+                    }
+                    if (!workerSnapshot.hasData &&
+                        workerSnapshot.connectionState ==
+                            ConnectionState.waiting) {
+                      return Text(
+                        isAr ? 'جارٍ تحميل الراتب...' : 'Loading salary...',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      );
+                    }
+
+                    final compensation = _farmCompensationData(
+                      membershipData,
+                      workerSnapshot.data,
+                    );
+                    return Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          _farmSalarySummary(compensation, isAr),
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _showFarmDetails(
+                            isAr: isAr,
+                            farmName: farmName,
+                            farmCode: farmCode,
+                            role: role,
+                            compensation: compensation,
+                          ),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(0, 30),
+                          ),
+                          child: Text(isAr ? 'تفاصيل' : 'Details'),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -519,6 +603,175 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           ),
         );
       },
+    );
+  }
+
+  Future<Map<String, dynamic>?> _loadJoinedFarmWorker(
+    String farmCode,
+    String uid,
+  ) async {
+    final workers = FirebaseFirestore.instance.collection('workers');
+    final snapshots = await Future.wait([
+      workers
+          .where('farm_code', isEqualTo: farmCode)
+          .where('uid', isEqualTo: uid)
+          .get(),
+      workers
+          .where('farm_code', isEqualTo: farmCode)
+          .where('user_id', isEqualTo: uid)
+          .get(),
+    ]);
+    final documents = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final snapshot in snapshots) {
+      for (final document in snapshot.docs) {
+        documents[document.id] = document;
+      }
+    }
+
+    final matchingWorkers = documents.values.toList()
+      ..sort((left, right) {
+        final leftHasSalary = left.data()['salary'] != null;
+        final rightHasSalary = right.data()['salary'] != null;
+        return (rightHasSalary ? 1 : 0) - (leftHasSalary ? 1 : 0);
+      });
+    return matchingWorkers.isEmpty ? null : matchingWorkers.first.data();
+  }
+
+  Map<String, dynamic> _farmCompensationData(
+    Map<String, dynamic> membership,
+    Map<String, dynamic>? worker,
+  ) {
+    final compensation = {...membership, ...?worker};
+    final workerSalary = _parseSalary(worker?['salary']);
+    final membershipSalary = _parseSalary(membership['salary']);
+    if ((workerSalary == null || workerSalary <= 0) &&
+        membershipSalary != null &&
+        membershipSalary > 0) {
+      compensation['salary'] = membership['salary'];
+    }
+
+    for (final field in [
+      'salaryType',
+      'work_details',
+      'workDetails',
+      'salary_notes',
+      'salaryNotes',
+      'notes',
+    ]) {
+      final workerValue = worker?[field]?.toString().trim() ?? '';
+      final memberValue = membership[field]?.toString().trim() ?? '';
+      if (workerValue.isEmpty && memberValue.isNotEmpty) {
+        compensation[field] = membership[field];
+      }
+    }
+    return compensation;
+  }
+
+  double? _parseSalary(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().trim() ?? '');
+  }
+
+  String _farmSalarySummary(Map<String, dynamic> compensation, bool isAr) {
+    final rawSalary = compensation['salary'];
+    final salary = _parseSalary(rawSalary);
+    if (salary == null || salary <= 0) {
+      return isAr ? 'لم يُحدد الراتب بعد' : 'Salary not set yet';
+    }
+
+    final salaryValue = salary == salary.roundToDouble()
+        ? salary.toStringAsFixed(0)
+        : salary.toStringAsFixed(2);
+    final rawType = compensation['salaryType']?.toString().trim() ?? '';
+    final normalizedType = rawType.toLowerCase();
+    final salaryType = switch (normalizedType) {
+      'daily' || 'يومي' => isAr ? 'يومي' : 'Daily',
+      'monthly' || 'شهري' => isAr ? 'شهري' : 'Monthly',
+      _ => rawType.isEmpty ? (isAr ? 'غير محدد' : 'Unspecified') : rawType,
+    };
+    return isAr
+        ? 'الراتب: $salaryValue د.أ · $salaryType'
+        : 'Salary: $salaryValue JD · $salaryType';
+  }
+
+  String _farmWorkNotes(Map<String, dynamic> compensation) {
+    for (final key in [
+      'work_details',
+      'workDetails',
+      'salary_notes',
+      'salaryNotes',
+      'notes',
+    ]) {
+      final value = compensation[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
+  void _showFarmDetails({
+    required bool isAr,
+    required String farmName,
+    required String farmCode,
+    required String role,
+    required Map<String, dynamic> compensation,
+  }) {
+    final notes = _farmWorkNotes(compensation);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: TerraTheme.surfaceColor(context),
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isAr ? 'تفاصيل المزرعة' : 'Farm details',
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$farmName · $farmCode · ${_localizedRole(role, isAr)}',
+                style: TextStyle(
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Divider(height: 24),
+              Text(
+                _farmSalarySummary(compensation, isAr),
+                style: TextStyle(
+                  color: Theme.of(sheetContext).colorScheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isAr
+                    ? 'تفاصيل العمل وملاحظات المالك/المدير'
+                    : 'Work details and owner/manager notes',
+                style: TextStyle(
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                notes.isEmpty
+                    ? (isAr
+                          ? 'لا توجد تفاصيل إضافية مسجلة.'
+                          : 'No additional details have been recorded.')
+                    : notes,
+                style: TextStyle(
+                  color: Theme.of(sheetContext).colorScheme.onSurface,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

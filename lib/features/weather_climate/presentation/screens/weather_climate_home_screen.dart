@@ -137,6 +137,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final isAr = widget.isArabic;
+    final theme = Theme.of(context);
     String cityName = isAr
         ? jordanWeatherLocations[selectedCityKey]!.nameAr
         : jordanWeatherLocations[selectedCityKey]!.nameEn;
@@ -189,7 +190,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: TerraTheme.mist,
+        backgroundColor: TerraTheme.pageBackground(context),
         appBar: AppBar(
           title: Text(
             isAr ? "الطقس والإرشاد الزراعي" : "Weather & Guidance",
@@ -200,16 +201,16 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
               margin: const EdgeInsets.symmetric(horizontal: 4),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
+                border: Border.all(color: TerraTheme.borderColor(context)),
               ),
               child: DropdownButton<String>(
                 value: selectedCityKey,
                 underline: const SizedBox(),
-                icon: const Icon(
+                icon: Icon(
                   Icons.location_on_outlined,
-                  color: Color(0xFF2E7D32),
+                  color: theme.colorScheme.primary,
                   size: 16,
                 ),
                 items: jordanWeatherLocations.entries.map((entry) {
@@ -217,10 +218,10 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                     value: entry.key,
                     child: Text(
                       isAr ? entry.value.nameAr : entry.value.nameEn,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF2E7D32),
+                        color: theme.colorScheme.primary,
                       ),
                     ),
                   );
@@ -242,8 +243,10 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
           ],
         ),
         body: isLoading
-            ? const Center(
-                child: CircularProgressIndicator(color: Color(0xFF2E7D32)),
+            ? Center(
+                child: CircularProgressIndicator(
+                  color: theme.colorScheme.primary,
+                ),
               )
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
@@ -306,7 +309,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                                               : (isAr
                                                     ? 'الحالة غير متاحة'
                                                     : 'Condition unavailable'),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             color: Colors.white,
                                             fontSize: 15,
                                             fontWeight: FontWeight.w600,
@@ -399,7 +402,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                     shadowColor: TerraTheme.ink.withValues(alpha: 0.07),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: Colors.grey.shade200),
+                      side: BorderSide(color: TerraTheme.borderColor(context)),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
@@ -413,10 +416,10 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                                 isAr
                                     ? '📊 درجات الحرارة خلال الأسبوع'
                                     : '📊 Weekly temperatures',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
-                                  color: Color(0xFF1B5E20),
+                                  color: theme.colorScheme.onSurface,
                                 ),
                               ),
                               Text(
@@ -437,7 +440,9 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                                   show: true,
                                   drawVerticalLine: false,
                                   getDrawingHorizontalLine: (value) => FlLine(
-                                    color: Colors.grey.shade100,
+                                    color: TerraTheme.borderColor(
+                                      context,
+                                    ).withValues(alpha: 0.62),
                                     strokeWidth: 1,
                                   ),
                                 ),
@@ -453,9 +458,8 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                                       isAr ? '°م' : '°C',
                                       style: TextStyle(
                                         fontSize: 10,
-                                        color: TerraTheme.blue.withValues(
-                                          alpha: 0.72,
-                                        ),
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                     sideTitles: SideTitles(
@@ -468,9 +472,9 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                                         value.toStringAsFixed(0),
                                         style: TextStyle(
                                           fontSize: 9,
-                                          color: TerraTheme.blue.withValues(
-                                            alpha: 0.72,
-                                          ),
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
                                         ),
                                       ),
                                     ),
@@ -493,8 +497,9 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                                               '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}',
                                               style: TextStyle(
                                                 fontSize: 10,
-                                                color: TerraTheme.blue
-                                                    .withValues(alpha: 0.72),
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
                                               ),
                                             ),
                                           );
@@ -611,21 +616,23 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
   );
 
   Widget _buildDailyWeatherGuidance(bool isAr) {
-    const forest = Color(0xFF134E26);
+    final isDark = TerraTheme.isDark(context);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Colors.white, Color(0xFFF0F7F1)],
+        gradient: LinearGradient(
+          colors: isDark
+              ? [TerraTheme.darkSurface, TerraTheme.darkRaisedSurface]
+              : [Colors.white, const Color(0xFFF0F7F1)],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFDCEAE0)),
+        border: Border.all(color: TerraTheme.borderColor(context)),
         boxShadow: [
           BoxShadow(
-            color: forest.withValues(alpha: 0.07),
+            color: Colors.black.withValues(alpha: isDark ? 0.14 : 0.07),
             blurRadius: 16,
             offset: const Offset(0, 5),
           ),
@@ -644,8 +651,8 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
                     isAr
                         ? 'تعذر تحميل بيانات الطقس. تحقق من الاتصال وحاول مجدداً.'
                         : 'Weather could not be loaded. Check your connection and retry.',
-                    style: const TextStyle(
-                      color: Color(0xFF6B5A3D),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 12,
                       height: 1.4,
                     ),
@@ -700,6 +707,7 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
 
   Widget _buildGuidanceDetails(bool isAr) {
     const forest = Color(0xFF134E26);
+    final isDark = TerraTheme.isDark(context);
     final currentMain = weatherData?['main'];
     final currentWind = weatherData?['wind'];
     final currentTemperature = currentMain is Map
@@ -779,10 +787,12 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
         : (isAr ? 'توصيات مناسبة' : 'Conditions are suitable');
     final hasAdvisory =
         isFrostRisk || isRainExpected || isWindy || isHot || isDry;
-    final statusColor = hasAdvisory ? const Color(0xFF9A6A20) : forest;
+    final statusColor = hasAdvisory
+        ? (isDark ? const Color(0xFFFFC45C) : const Color(0xFF9A6A20))
+        : (isDark ? TerraTheme.darkGreen : forest);
     final statusBackground = hasAdvisory
-        ? const Color(0xFFFFF3DB)
-        : const Color(0xFFE8F4E9);
+        ? (isDark ? const Color(0xFF3B3020) : const Color(0xFFFFF3DB))
+        : (isDark ? const Color(0xFF24382A) : const Color(0xFFE8F4E9));
     final statusIcon = isFrostRisk
         ? Icons.ac_unit_rounded
         : isRainExpected
@@ -847,8 +857,8 @@ class _WeatherClimateHomeScreenState extends State<WeatherClimateHomeScreen> {
         const SizedBox(height: 10),
         Text(
           adviceMessage,
-          style: const TextStyle(
-            color: Color(0xFF40574E),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 12,
             height: 1.4,
           ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
@@ -47,11 +48,60 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   List<Map<String, String>> _marketNews = [];
   bool _isMarketLoading = true;
   bool _isMarketOffline = false;
+  Timer? _harvestReminderTimer;
+  bool _isCheckingHarvestReminders = false;
 
   @override
   void initState() {
     super.initState();
+    FarmSessionService.currentUserProfile.addListener(
+      _onCurrentUserProfileChanged,
+    );
+    _harvestReminderTimer = Timer.periodic(
+      const Duration(hours: 1),
+      (_) => _onCurrentUserProfileChanged(),
+    );
+    _onCurrentUserProfileChanged();
     _loadMarketNews();
+  }
+
+  @override
+  void dispose() {
+    FarmSessionService.currentUserProfile.removeListener(
+      _onCurrentUserProfileChanged,
+    );
+    _harvestReminderTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onCurrentUserProfileChanged() {
+    unawaited(_checkUpcomingHarvestReminders());
+  }
+
+  Future<void> _checkUpcomingHarvestReminders() async {
+    if (!mounted || widget.isGuest || _isCheckingHarvestReminders) return;
+    final farmCode = _farmCode.trim();
+    if (farmCode.isEmpty || !FarmSessionService.canManageFarmSettings) return;
+
+    _isCheckingHarvestReminders = true;
+    try {
+      await FarmNotificationService.checkUpcomingHarvestReminders(
+        farmCode: farmCode,
+        shouldContinue: () =>
+            mounted &&
+            !widget.isGuest &&
+            FarmSessionService.currentFarmCode.trim() == farmCode,
+      );
+    } catch (error, stackTrace) {
+      developer.log(
+        'Failed to check upcoming harvest reminders for $farmCode',
+        name: 'HomeDashboardScreen',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      _isCheckingHarvestReminders = false;
+    }
   }
 
   Future<void> _loadMarketNews() async {
@@ -111,7 +161,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             isArabic: isAr,
             onNavigateTab: widget.onNavigateTab,
           ),
-          backgroundColor: const Color(0xFFF4F8F5),
+          backgroundColor: TerraTheme.pageBackground(context),
           appBar: AppBar(
             backgroundColor: Colors.transparent,
             elevation: 0,
@@ -128,9 +178,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       icon: const Icon(Icons.menu_rounded),
                     ),
                   )
-                : (isAr
-                      ? _buildAvatarButton(profile, isAr)
-                      : _buildLanguageButton(isAr)),
+                : (isAr ? _buildAvatarButton(profile, isAr) : null),
             title: Directionality(
               textDirection: TextDirection.ltr,
               child: Row(
@@ -138,10 +186,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 children: [
                   const TerraLogoMark(size: 25),
                   const SizedBox(width: 5),
-                  const Text(
+                  Text(
                     'TerraLogic',
                     style: TextStyle(
-                      color: Color(0xFF173D32),
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.3,
@@ -154,7 +202,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               if (widget.isGuest)
                 _buildLanguageButton(isAr)
               else ...[
-                if (isAr) _buildLanguageButton(isAr),
                 StreamBuilder<int>(
                   stream: FarmNotificationService.getUnreadCountStream(
                     _farmCode,
@@ -165,9 +212,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       alignment: Alignment.topRight,
                       children: [
                         IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.notifications_none_rounded,
-                            color: Color(0xFF145C43),
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           tooltip: isAr ? 'الإشعارات' : 'Notifications',
                           onPressed: () => Navigator.push(
@@ -307,13 +354,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             shape: BoxShape.circle,
             color: Colors.transparent,
             border: Border.all(
-              color: const Color(0xFF145C43).withOpacity(0.35),
+              color: Theme.of(
+                context,
+              ).colorScheme.primary.withValues(alpha: 0.35),
               width: 1.2,
             ),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.language_rounded,
-            color: Color(0xFF145C43),
+            color: Theme.of(context).colorScheme.primary,
             size: 19,
           ),
         ),
@@ -337,9 +386,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildOverviewCards(bool isAr) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: TerraTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE6EEE8)),
+        border: Border.all(color: TerraTheme.borderColor(context)),
         boxShadow: [
           BoxShadow(
             color: TerraTheme.ink.withValues(alpha: .055),
@@ -354,17 +403,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         child: Stack(
           clipBehavior: Clip.antiAlias,
           children: [
-            const Positioned.fill(
+            const Positioned(
+              top: 12,
+              left: 12,
+              right: 12,
+              bottom: 61,
               child: Align(
                 alignment: Alignment.centerRight,
-                child: Opacity(
-                  opacity: 0.72,
-                  child: FractionallySizedBox(
-                    widthFactor: 0.43,
-                    heightFactor: 1,
-                    alignment: Alignment.centerRight,
-                    child: _PlantDiagnosisIllustration(),
-                  ),
+                child: FractionallySizedBox(
+                  widthFactor: 0.43,
+                  heightFactor: 1,
+                  alignment: Alignment.centerRight,
+                  child: _PlantDiagnosisIllustration(),
                 ),
               ),
             ),
@@ -386,10 +436,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.eco_rounded,
                                       size: 17,
-                                      color: TerraTheme.primaryGreen,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
                                     ),
                                     const SizedBox(width: 5),
                                     Expanded(
@@ -402,11 +454,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                             : TextAlign.left,
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 17,
                                           height: 1.2,
                                           fontWeight: FontWeight.w800,
-                                          color: TerraTheme.ink,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
                                         ),
                                       ),
                                     ),
@@ -425,7 +479,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.35,
-                                    color: Colors.grey.shade700,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -484,9 +540,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildFarmOnboardingCard(bool isAr) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: TerraTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE6EEE8)),
+        border: Border.all(color: TerraTheme.borderColor(context)),
         boxShadow: [
           BoxShadow(
             color: TerraTheme.ink.withValues(alpha: .045),
@@ -517,8 +573,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                             textAlign: isAr ? TextAlign.right : TextAlign.left,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: TerraTheme.ink,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 16,
                               height: 1.2,
                               fontWeight: FontWeight.w800,
@@ -533,7 +589,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.grey.shade700,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                               fontSize: 12,
                               height: 1.3,
                             ),
@@ -589,9 +647,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   ),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
-                    foregroundColor: TerraTheme.forest,
+                    foregroundColor: Theme.of(context).colorScheme.primary,
                     side: BorderSide(
-                      color: TerraTheme.forest.withValues(alpha: .5),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: .5),
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(11),
@@ -622,8 +682,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             Expanded(
               child: Text(
                 isAr ? 'أخبار وأسعار السوق' : 'Market News & Prices',
-                style: const TextStyle(
-                  color: TerraTheme.ink,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
@@ -632,7 +692,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             if (_isMarketOffline && _marketNews.isNotEmpty) ...[
               Text(
                 isAr ? 'دون اتصال' : 'Offline',
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 10),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 10,
+                ),
               ),
               const SizedBox(width: 4),
             ],
@@ -644,8 +707,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ),
               child: Text(
                 isAr ? 'عرض الكل' : 'See all',
-                style: const TextStyle(
-                  color: TerraTheme.forest,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
@@ -654,12 +717,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           ],
         ),
         if (_isMarketLoading)
-          const SizedBox(
+          SizedBox(
             height: 180,
             child: Center(
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: TerraTheme.forest,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
           )
@@ -668,9 +731,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             height: 180,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: TerraTheme.surfaceColor(context),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: TerraTheme.line),
+              border: Border.all(color: TerraTheme.borderColor(context)),
             ),
             child: Text(
               isAr
@@ -680,7 +743,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   : (_isMarketOffline
                         ? 'No cached news is available offline'
                         : 'No market news available right now'),
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
           )
         else
@@ -717,9 +783,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         width: 188,
         padding: const EdgeInsets.all(9),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: TerraTheme.surfaceColor(context),
           borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: const Color(0xFFE6EEE8)),
+          border: Border.all(color: TerraTheme.borderColor(context)),
           boxShadow: [
             BoxShadow(
               color: TerraTheme.ink.withValues(alpha: .045),
@@ -750,8 +816,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               title,
               maxLines: 3,
               overflow: TextOverflow.fade,
-              style: const TextStyle(
-                color: TerraTheme.ink,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 14,
                 height: 1.2,
                 fontWeight: FontWeight.w800,
@@ -764,7 +830,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.grey.shade700,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 10,
                   height: 1.25,
                 ),
@@ -793,7 +859,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                   text:
                                       '${isAr ? 'المصدر: ' : 'Source: '}$source',
                                   style: TextStyle(
-                                    color: Colors.grey.shade800,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -802,7 +870,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                   TextSpan(
                                     text: isAr ? 'غير متاح' : 'Unavailable',
                                     style: TextStyle(
-                                      color: Colors.grey.shade600,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                                       fontSize: 10,
                                     ),
                                   ),
@@ -827,11 +897,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       'assets/images/news_fallback.jpeg',
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => Container(
-        color: const Color(0xFFEAF3EC),
+        color: TerraTheme.raisedSurfaceColor(context),
         alignment: Alignment.center,
-        child: const Icon(
+        child: Icon(
           Icons.eco_rounded,
-          color: TerraTheme.forest,
+          color: Theme.of(context).colorScheme.primary,
           size: 23,
         ),
       ),
@@ -841,12 +911,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget _buildSectionTitle(String title, IconData icon) {
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFF145C43), size: 19),
+        Icon(icon, color: Theme.of(context).colorScheme.primary, size: 19),
         const SizedBox(width: 7),
         Text(
           title,
-          style: const TextStyle(
-            color: Color(0xFF173D32),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
@@ -923,9 +993,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
       decoration: BoxDecoration(
-        color: TerraTheme.paper.withValues(alpha: .72),
+        color: TerraTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: TerraTheme.line),
+        border: Border.all(color: TerraTheme.borderColor(context)),
       ),
       child: Column(
         children: [
@@ -933,16 +1003,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           const SizedBox(height: 8),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: TerraTheme.ink,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
           ],
         ],
@@ -988,10 +1061,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         margin: EdgeInsets.zero,
         elevation: 1,
         shadowColor: Colors.black.withValues(alpha: .06),
-        color: TerraTheme.paper,
+        color: TerraTheme.surfaceColor(context),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: TerraTheme.line.withValues(alpha: .8)),
+          side: BorderSide(color: TerraTheme.borderColor(context)),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -1005,8 +1078,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     backgroundColor: TerraTheme.sage.withValues(alpha: .45),
                     child: Text(
                       authorName[0].toUpperCase(),
-                      style: const TextStyle(
-                        color: TerraTheme.forest,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1020,7 +1093,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           authorName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),
@@ -1030,7 +1103,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.grey.shade600,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 11,
                           ),
                         ),
@@ -1109,10 +1184,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                 if (title.isNotEmpty)
                                   Text(
                                     title,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       height: 1.35,
-                                      color: TerraTheme.ink,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -1121,7 +1198,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                   Text(
                                     description,
                                     style: TextStyle(
-                                      color: Colors.grey.shade700,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                                       fontSize: 13,
                                       height: 1.3,
                                     ),
@@ -1148,7 +1227,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         decoration: BoxDecoration(
                           color: liked
                               ? Colors.redAccent.withValues(alpha: .08)
-                              : TerraTheme.mist,
+                              : TerraTheme.raisedSurfaceColor(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -1165,7 +1244,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                             Text(
                               '${likes.length}',
                               style: TextStyle(
-                                color: Colors.grey.shade700,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1183,22 +1264,24 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         decoration: BoxDecoration(
-                          color: TerraTheme.mist,
+                          color: TerraTheme.raisedSurfaceColor(context),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.mode_comment_outlined,
                               size: 17,
-                              color: TerraTheme.blue,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                             const SizedBox(width: 5),
                             Text(
                               isAr ? 'تعليقات' : 'Comments',
                               style: TextStyle(
-                                color: Colors.grey.shade700,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1305,7 +1388,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: TerraTheme.paper,
+      backgroundColor: TerraTheme.surfaceColor(context),
       builder: (_) => TaskCommentsSheet(isArabic: isAr, taskId: task.id),
     );
   }
@@ -1336,7 +1419,7 @@ class TaskImagePreview extends StatelessWidget {
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;
             return Container(
-              color: TerraTheme.mist,
+              color: TerraTheme.raisedSurfaceColor(context),
               alignment: Alignment.center,
               child: const SizedBox(
                 width: 20,
@@ -1349,7 +1432,7 @@ class TaskImagePreview extends StatelessWidget {
             );
           },
           errorBuilder: (context, error, stackTrace) => Container(
-            color: TerraTheme.mist,
+            color: TerraTheme.raisedSurfaceColor(context),
             alignment: Alignment.center,
             child: height <= 64
                 ? const Icon(
@@ -1367,7 +1450,7 @@ class TaskImagePreview extends StatelessWidget {
                       Text(
                         isArabic ? 'تعذر تحميل الصورة' : 'Image unavailable',
                         style: TextStyle(
-                          color: Colors.grey.shade700,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11,
                         ),
                       ),
@@ -1418,8 +1501,8 @@ class TaskDetailsDialog extends StatelessWidget {
                     Expanded(
                       child: Text(
                         isArabic ? 'تفاصيل المهمة' : 'Task details',
-                        style: const TextStyle(
-                          color: TerraTheme.ink,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1434,9 +1517,9 @@ class TaskDetailsDialog extends StatelessWidget {
                 ),
                 Row(
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 17,
-                      backgroundColor: TerraTheme.mist,
+                      backgroundColor: TerraTheme.raisedSurfaceColor(context),
                       child: Icon(
                         Icons.person_outline_rounded,
                         color: TerraTheme.forest,
@@ -1452,15 +1535,17 @@ class TaskDetailsDialog extends StatelessWidget {
                             authorName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: TerraTheme.ink,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                           Text(
                             timestamp,
                             style: TextStyle(
-                              color: Colors.grey.shade600,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                               fontSize: 12,
                             ),
                           ),
@@ -1478,8 +1563,8 @@ class TaskDetailsDialog extends StatelessWidget {
                         if (title.isNotEmpty)
                           SelectableText(
                             title,
-                            style: const TextStyle(
-                              color: TerraTheme.ink,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 18,
                               height: 1.4,
                               fontWeight: FontWeight.w800,
@@ -1490,7 +1575,9 @@ class TaskDetailsDialog extends StatelessWidget {
                           SelectableText(
                             description,
                             style: TextStyle(
-                              color: Colors.grey.shade800,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                               fontSize: 15,
                               height: 1.55,
                             ),
@@ -1655,11 +1742,14 @@ class _TaskEditorDialogState extends State<TaskEditorDialog> {
   Widget _imageFallback() {
     return Container(
       height: 140,
-      color: TerraTheme.mist,
+      color: TerraTheme.raisedSurfaceColor(context),
       alignment: Alignment.center,
       child: Text(
         _label('تعذر تحميل الصورة', 'Image unavailable'),
-        style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 12,
+        ),
       ),
     );
   }

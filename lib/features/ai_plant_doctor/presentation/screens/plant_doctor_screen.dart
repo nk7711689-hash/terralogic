@@ -1184,11 +1184,6 @@ class PlantDoctorScreen extends StatefulWidget {
 
 class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
   static const double _minimumConfidence = 0.5;
-  static const _charcoal = Colors.white;
-  static const _panel = Colors.white;
-  static const _mint = Color(0xFF173B32);
-  static const _sage = Color(0xFF215C45);
-
   File? _image;
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _notesController = TextEditingController();
@@ -2179,7 +2174,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F8F6),
+        color: TerraTheme.raisedSurfaceColor(context),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -2189,8 +2184,8 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF718078),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -2201,8 +2196,8 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: isArabic ? TextAlign.right : TextAlign.left,
-            style: const TextStyle(
-              color: Color(0xFF263B31),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 15,
               fontWeight: FontWeight.w700,
               height: 1.25,
@@ -2421,7 +2416,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     showModalBottomSheet(
       context: ctx,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: TerraTheme.surfaceColor(ctx),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -2835,7 +2830,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F8F5),
+        backgroundColor: TerraTheme.pageBackground(context),
         drawer: widget.openDiagnosisOnStart
             ? null
             : TerraDrawer(isArabic: isAr),
@@ -2850,7 +2845,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
             padding: const EdgeInsetsDirectional.only(start: 12),
             child: Center(
               child: Material(
-                color: Colors.white,
+                color: TerraTheme.surfaceColor(context),
                 shape: const CircleBorder(),
                 elevation: 1,
                 shadowColor: Colors.black12,
@@ -2865,7 +2860,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                       isAr
                           ? Icons.arrow_forward_rounded
                           : Icons.arrow_back_rounded,
-                      color: const Color(0xFF145C43),
+                      color: Theme.of(context).colorScheme.primary,
                       size: 20,
                     ),
                   ),
@@ -3043,15 +3038,15 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: _panel,
+                    color: TerraTheme.surfaceColor(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _sage.withValues(alpha: .25)),
+                    border: Border.all(color: TerraTheme.borderColor(context)),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.offline_bolt_rounded,
-                        color: TerraTheme.forest,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -3506,7 +3501,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
     final hasPhoto = photoUrl?.trim().isNotEmpty == true;
     return CircleAvatar(
       radius: 16,
-      backgroundColor: _sage.withValues(alpha: .2),
+      backgroundColor: TerraTheme.raisedSurfaceColor(context),
       child: ClipOval(
         child: hasPhoto
             ? Image.network(
@@ -3516,19 +3511,26 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                 fit: BoxFit.cover,
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
-                  return const SizedBox(
+                  return SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 1.8,
-                      color: _sage,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   );
                 },
-                errorBuilder: (context, error, stackTrace) =>
-                    const Icon(Icons.person_rounded, color: _mint, size: 19),
+                errorBuilder: (context, error, stackTrace) => Icon(
+                  Icons.person_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 19,
+                ),
               )
-            : const Icon(Icons.person_rounded, color: _mint, size: 19),
+            : Icon(
+                Icons.person_rounded,
+                color: Theme.of(context).colorScheme.primary,
+                size: 19,
+              ),
       ),
     );
   }
@@ -3643,12 +3645,14 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
               width: 78,
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
               decoration: BoxDecoration(
-                color: active ? const Color(0xFF145C43) : Colors.white,
+                color: active
+                    ? Theme.of(context).colorScheme.primary
+                    : TerraTheme.surfaceColor(context),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: active
-                      ? const Color(0xFF145C43)
-                      : const Color(0xFFE3EDE5),
+                      ? Theme.of(context).colorScheme.primary
+                      : TerraTheme.borderColor(context),
                   width: 1.2,
                 ),
                 boxShadow: [
@@ -3676,7 +3680,9 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: active ? Colors.white : const Color(0xFF173D32),
+                      color: active
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : Theme.of(context).colorScheme.onSurface,
                       fontSize: 12.5,
                       fontWeight: active ? FontWeight.w800 : FontWeight.w700,
                     ),
@@ -3695,7 +3701,9 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       case 'Auto':
         return Icon(
           Icons.auto_awesome_rounded,
-          color: isSelected ? Colors.white : const Color(0xFF145C43),
+          color: isSelected
+              ? Theme.of(context).colorScheme.onPrimary
+              : Theme.of(context).colorScheme.primary,
           size: 30,
         );
       case 'Citrus':
@@ -3733,7 +3741,9 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       default:
         return Icon(
           Icons.eco_rounded,
-          color: isSelected ? Colors.white : const Color(0xFF145C43),
+          color: isSelected
+              ? Theme.of(context).colorScheme.onPrimary
+              : Theme.of(context).colorScheme.primary,
           size: 30,
         );
     }
@@ -3742,9 +3752,9 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
   Widget _buildScanAreaCard(bool isAr) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: TerraTheme.surfaceColor(context),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFE8ECE9), width: 1.2),
+        border: Border.all(color: TerraTheme.borderColor(context), width: 1.2),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF145C43).withOpacity(0.06),
@@ -3770,19 +3780,19 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                           height: 190,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: const Color(0xFFF7FAF8).withOpacity(0.85),
+                            color: TerraTheme.raisedSurfaceColor(context),
                             border: Border.all(
-                              color: const Color(0xFF19764F).withOpacity(0.35),
+                              color: TerraTheme.borderColor(context),
                               width: 1.5,
                             ),
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.crop_free_rounded,
                                 size: 44,
-                                color: Color(0xFF145C43),
+                                color: Theme.of(context).colorScheme.primary,
                               ),
                               const SizedBox(height: 12),
                               Text(
@@ -3790,8 +3800,10 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                                     ? 'ضع الورقة داخل الإطار'
                                     : 'Place leaf inside frame',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Color(0xFF173D32),
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -3853,23 +3865,27 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFCBE3D3),
+                                  color: TerraTheme.borderColor(context),
                                   width: 1.2,
                                 ),
                               ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.camera_alt_rounded,
-                                    color: Color(0xFF145C43),
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                     size: 20,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
                                     isAr ? 'كاميرا' : 'Camera',
-                                    style: const TextStyle(
-                                      color: Color(0xFF145C43),
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -3883,7 +3899,7 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Material(
-                          color: Colors.white,
+                          color: TerraTheme.surfaceColor(context),
                           borderRadius: BorderRadius.circular(14),
                           child: InkWell(
                             onTap: _isClassifying
@@ -3895,23 +3911,27 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: const Color(0xFFCBE3D3),
+                                  color: TerraTheme.borderColor(context),
                                   width: 1.2,
                                 ),
                               ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.photo_library_outlined,
-                                    color: Color(0xFF145C43),
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                     size: 20,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
                                     isAr ? 'معرض الصور' : 'Gallery',
-                                    style: const TextStyle(
-                                      color: Color(0xFF145C43),
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -3939,8 +3959,8 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
       children: [
         Text(
           isAr ? 'ملاحظاتك (اختياري)' : 'Your notes (optional)',
-          style: const TextStyle(
-            color: Color(0xFF173D32),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontWeight: FontWeight.w800,
             fontSize: 14,
           ),
@@ -3948,29 +3968,33 @@ class _PlantDoctorScreenState extends State<PlantDoctorScreen> {
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFFEDF5EF),
+            color: TerraTheme.raisedSurfaceColor(context),
             borderRadius: BorderRadius.circular(16),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
             children: [
-              const Icon(Icons.eco_rounded, color: Color(0xFF9EC0AC), size: 20),
+              Icon(
+                Icons.eco_rounded,
+                color: Theme.of(context).colorScheme.primary,
+                size: 20,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
                   controller: _notesController,
                   maxLines: 2,
                   minLines: 1,
-                  style: const TextStyle(
-                    color: Color(0xFF173D32),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 13.5,
                   ),
                   decoration: InputDecoration(
                     hintText: isAr
                         ? 'اكتب ملاحظاتك هنا...'
                         : 'Write your notes here...',
-                    hintStyle: const TextStyle(
-                      color: Color(0xFF8BA296),
+                    hintStyle: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),

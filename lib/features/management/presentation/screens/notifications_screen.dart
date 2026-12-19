@@ -18,7 +18,7 @@ class NotificationsScreen extends StatelessWidget {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: TerraTheme.mist,
+        backgroundColor: TerraTheme.pageBackground(context),
         appBar: AppBar(
           title: Text(
             isAr
@@ -29,17 +29,17 @@ class NotificationsScreen extends StatelessWidget {
           actions: [
             if (farmCode.isNotEmpty && uid != null)
               TextButton.icon(
-                icon: const Icon(
+                icon: Icon(
                   Icons.done_all_rounded,
                   size: 18,
-                  color: Color(0xFF2E7D32),
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 label: Text(
                   isAr ? 'قراءة الكل' : 'Mark all read',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF2E7D32),
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
                 onPressed: () async {
@@ -67,7 +67,7 @@ class NotificationsScreen extends StatelessWidget {
                             : 'Login with a farm to view alerts',
                         style: TextStyle(
                           fontSize: 15,
-                          color: Colors.grey.shade600,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -126,14 +126,14 @@ class NotificationsScreen extends StatelessWidget {
                           children: [
                             Container(
                               padding: const EdgeInsets.all(20),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFE8F5E9),
+                              decoration: BoxDecoration(
+                                color: TerraTheme.raisedSurfaceColor(context),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.notifications_none_rounded,
                                 size: 48,
-                                color: Color(0xFF2E7D32),
+                                color: Theme.of(context).colorScheme.primary,
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -144,7 +144,7 @@ class NotificationsScreen extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.grey.shade800,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -155,7 +155,9 @@ class NotificationsScreen extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.grey.shade600,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -219,7 +221,8 @@ class NotificationsScreen extends StatelessWidget {
   }) {
     IconData icon = Icons.notifications_rounded;
     Color iconColor = const Color(0xFF2E7D32);
-    Color bgColor = Colors.white;
+    final isDark = TerraTheme.isDark(context);
+    final bgColor = TerraTheme.surfaceColor(context);
 
     if (type == 'frost') {
       icon = Icons.ac_unit_rounded;
@@ -248,12 +251,14 @@ class NotificationsScreen extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: isRead
-              ? Colors.grey.shade200
-              : const Color(0xFF2E7D32).withValues(alpha: 0.4),
+              ? TerraTheme.borderColor(context)
+              : Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
           width: isRead ? 1 : 1.5,
         ),
       ),
-      color: isRead ? bgColor : const Color(0xFFF4FAF4),
+      color: isRead
+          ? bgColor
+          : (isDark ? TerraTheme.darkRaisedSurface : const Color(0xFFF4FAF4)),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: isRead ? null : () => FarmNotificationService.markAsRead(id),
@@ -287,8 +292,8 @@ class NotificationsScreen extends StatelessWidget {
                                   ? FontWeight.w600
                                   : FontWeight.bold,
                               color: isRead
-                                  ? Colors.grey.shade900
-                                  : const Color(0xFF1B5E20),
+                                  ? Theme.of(context).colorScheme.onSurface
+                                  : Theme.of(context).colorScheme.primary,
                             ),
                           ),
                         ),
@@ -308,7 +313,7 @@ class NotificationsScreen extends StatelessWidget {
                       body,
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: Colors.grey.shade700,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         height: 1.35,
                       ),
                     ),
@@ -320,7 +325,9 @@ class NotificationsScreen extends StatelessWidget {
                           timeString,
                           style: TextStyle(
                             fontSize: 10.5,
-                            color: Colors.grey.shade500,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         InkWell(
@@ -334,7 +341,9 @@ class NotificationsScreen extends StatelessWidget {
                             child: Icon(
                               Icons.delete_outline_rounded,
                               size: 16,
-                              color: Colors.grey.shade400,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),

@@ -404,7 +404,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return Directionality(
           textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
           child: Scaffold(
-            backgroundColor: Colors.white,
+            backgroundColor: TerraTheme.pageBackground(context),
             body: SafeArea(
               child: Column(
                 children: [
@@ -524,7 +524,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ? 'أو الدخول بواسطة'
                                       : 'Or continue with',
                                   style: TextStyle(
-                                    color: Colors.grey.shade600,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -544,7 +546,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ? 'ليس لديك حساب؟ '
                                     : "Don't have an account? ",
                                 style: TextStyle(
-                                  color: Colors.grey.shade700,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                   fontSize: 13,
                                 ),
                               ),
@@ -603,7 +607,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(width: 14),
         _socialBadge(
-          const Icon(Icons.phone_iphone_rounded, color: Colors.black87),
+          Icon(
+            Icons.phone_iphone_rounded,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
       ],
     );
@@ -615,8 +622,8 @@ class _LoginScreenState extends State<LoginScreen> {
       height: 42,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white,
-        border: Border.all(color: TerraTheme.line),
+        color: TerraTheme.surfaceColor(context),
+        border: Border.all(color: TerraTheme.borderColor(context)),
       ),
       alignment: Alignment.center,
       child: icon,
@@ -639,7 +646,7 @@ class OtpVerificationScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: TerraTheme.pageBackground(context),
         body: SafeArea(
           child: Column(
             children: [
@@ -821,7 +828,10 @@ class _OtpVerificationPanelState extends State<OtpVerificationPanel> {
           Text(
             'إعادة الإرسال خلال $_remainingSeconds ثانية',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
           )
         else
           TextButton(

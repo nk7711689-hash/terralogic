@@ -34,6 +34,8 @@ class _TerraDrawerState extends State<TerraDrawer> {
   @override
   Widget build(BuildContext context) {
     final isAr = widget.isArabic;
+    final theme = Theme.of(context);
+    final isDark = TerraTheme.isDark(context);
     final profile = FarmSessionService.currentUserProfile.value;
     final user = FirebaseAuth.instance.currentUser;
     final isSignedIn = user != null;
@@ -59,7 +61,7 @@ class _TerraDrawerState extends State<TerraDrawer> {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Drawer(
-        backgroundColor: TerraTheme.paper,
+        backgroundColor: theme.colorScheme.surface,
         child: SafeArea(
           child: Column(
             children: [
@@ -74,9 +76,17 @@ class _TerraDrawerState extends State<TerraDrawer> {
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(24, 26, 24, 22),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [Color(0xFFE5F0E5), Color(0xFFF4F8F1)],
+                            colors: isDark
+                                ? [
+                                    TerraTheme.darkRaisedSurface,
+                                    TerraTheme.darkSurface,
+                                  ]
+                                : [
+                                    const Color(0xFFE5F0E5),
+                                    const Color(0xFFF4F8F1),
+                                  ],
                             begin: Alignment.topRight,
                             end: Alignment.bottomLeft,
                           ),
@@ -90,16 +100,19 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                   children: [
                                     CircleAvatar(
                                       radius: 36,
-                                      backgroundColor: TerraTheme.sage,
+                                      backgroundColor: isDark
+                                          ? TerraTheme.darkRaisedSurface
+                                          : TerraTheme.sage,
                                       child: ClipOval(
                                         child: photoUrl.isEmpty
-                                            ? const SizedBox(
+                                            ? SizedBox(
                                                 width: 72,
                                                 height: 72,
                                                 child: Icon(
                                                   Icons.person_rounded,
                                                   size: 38,
-                                                  color: TerraTheme.forest,
+                                                  color:
+                                                      theme.colorScheme.primary,
                                                 ),
                                               )
                                             : Image.network(
@@ -112,16 +125,16 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                                       if (progress == null) {
                                                         return child;
                                                       }
-                                                      return const SizedBox(
+                                                      return SizedBox(
                                                         width: 72,
                                                         height: 72,
                                                         child: Center(
                                                           child:
                                                               CircularProgressIndicator(
                                                                 strokeWidth: 2,
-                                                                color:
-                                                                    TerraTheme
-                                                                        .forest,
+                                                                color: theme
+                                                                    .colorScheme
+                                                                    .primary,
                                                               ),
                                                         ),
                                                       );
@@ -131,14 +144,15 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                                       context,
                                                       error,
                                                       stack,
-                                                    ) => const SizedBox(
+                                                    ) => SizedBox(
                                                       width: 72,
                                                       height: 72,
                                                       child: Icon(
                                                         Icons.person_rounded,
                                                         size: 38,
-                                                        color:
-                                                            TerraTheme.forest,
+                                                        color: theme
+                                                            .colorScheme
+                                                            .primary,
                                                       ),
                                                     ),
                                               ),
@@ -146,23 +160,25 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                     ),
                                     Container(
                                       padding: const EdgeInsets.all(5),
-                                      decoration: const BoxDecoration(
-                                        color: TerraTheme.forest,
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.primary,
                                         shape: BoxShape.circle,
                                       ),
                                       child: _isUploadingImage
-                                          ? const SizedBox(
+                                          ? SizedBox(
                                               width: 12,
                                               height: 12,
                                               child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color: Colors.white,
+                                                color:
+                                                    theme.colorScheme.onPrimary,
                                               ),
                                             )
-                                          : const Icon(
+                                          : Icon(
                                               Icons.camera_alt_rounded,
                                               size: 12,
-                                              color: Colors.white,
+                                              color:
+                                                  theme.colorScheme.onPrimary,
                                             ),
                                     ),
                                   ],
@@ -177,9 +193,9 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                         textAlign: TextAlign.right,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w800,
-                                          color: TerraTheme.ink,
+                                          color: theme.colorScheme.onSurface,
                                           fontSize: 15,
                                         ),
                                       ),
@@ -191,7 +207,9 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            color: Colors.blueGrey.shade700,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
                                             fontSize: 12,
                                           ),
                                         ),
@@ -204,9 +222,9 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                           textAlign: TextAlign.right,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontWeight: FontWeight.w700,
-                                            color: TerraTheme.ink,
+                                            color: theme.colorScheme.onSurface,
                                             fontSize: 13,
                                           ),
                                         ),
@@ -216,7 +234,7 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                         Align(
                                           alignment:
                                               AlignmentDirectional.centerEnd,
-                                          child: _roleBadge(isAr),
+                                          child: _roleBadge(context, isAr),
                                         ),
                                       ],
                                     ],
@@ -231,7 +249,7 @@ class _TerraDrawerState extends State<TerraDrawer> {
                                     ? 'اضغط على الصورة لتغييرها'
                                     : 'Tap the photo to change it',
                                 style: TextStyle(
-                                  color: Colors.blueGrey.shade500,
+                                  color: theme.colorScheme.onSurfaceVariant,
                                   fontSize: 10,
                                 ),
                               ),
@@ -242,7 +260,7 @@ class _TerraDrawerState extends State<TerraDrawer> {
                     ),
                     if (isSignedIn && !hasFarm) _buildFarmSelector(isAr, user),
                     if (isSignedIn) ...[
-                      _sectionTitle(isAr ? 'الحساب' : 'Account'),
+                      _sectionTitle(context, isAr ? 'الحساب' : 'Account'),
                       _item(
                         context,
                         Icons.manage_accounts_outlined,
@@ -265,19 +283,19 @@ class _TerraDrawerState extends State<TerraDrawer> {
                   ],
                 ),
               ),
-              const Divider(height: 1),
+              Divider(height: 1, color: theme.colorScheme.outlineVariant),
               ListTile(
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                leading: const Icon(
+                leading: Icon(
                   Icons.info_outline_rounded,
-                  color: TerraTheme.forest,
+                  color: theme.colorScheme.primary,
                 ),
                 title: Text(
                   isAr ? 'عن التطبيق' : 'About',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: TerraTheme.ink,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
                 subtitle: const Text('TerraLogic · v1.0.0'),
@@ -358,7 +376,10 @@ class _TerraDrawerState extends State<TerraDrawer> {
             padding: const EdgeInsetsDirectional.fromSTEB(24, 10, 24, 4),
             child: Text(
               isAr ? 'لا توجد مزارع منضم إليها' : 'No joined farms',
-              style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 13),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
             ),
           );
         }
@@ -546,22 +567,23 @@ class _TerraDrawerState extends State<TerraDrawer> {
     );
   }
 
-  Widget _sectionTitle(String title) => Padding(
+  Widget _sectionTitle(BuildContext context, String title) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 6),
     child: Text(
       title,
-      style: const TextStyle(
-        color: TerraTheme.forest,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.primary,
         fontWeight: FontWeight.w800,
         fontSize: 14,
       ),
     ),
   );
 
-  Widget _roleBadge(bool isAr) {
+  Widget _roleBadge(BuildContext context, bool isAr) {
     final role = FarmSessionService.currentUserProfile.value?['role']
         ?.toString()
         .toLowerCase();
+    final theme = Theme.of(context);
     final label = role == 'owner'
         ? (isAr ? 'مالك المزرعة' : 'Farm owner')
         : role == 'manager' || role == 'admin'
@@ -570,13 +592,13 @@ class _TerraDrawerState extends State<TerraDrawer> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: TerraTheme.sage.withValues(alpha: .35),
+        color: theme.colorScheme.primary.withValues(alpha: .18),
         borderRadius: BorderRadius.circular(9),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: TerraTheme.forest,
+        style: TextStyle(
+          color: theme.colorScheme.primary,
           fontSize: 10,
           fontWeight: FontWeight.w700,
         ),
@@ -592,12 +614,12 @@ class _TerraDrawerState extends State<TerraDrawer> {
     Color? color,
   }) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-    leading: Icon(icon, color: color ?? TerraTheme.forest),
+    leading: Icon(icon, color: color ?? Theme.of(context).colorScheme.primary),
     title: Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontWeight: FontWeight.w600,
-        color: TerraTheme.ink,
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     ),
     onTap: onTap,

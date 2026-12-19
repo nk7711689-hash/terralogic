@@ -103,9 +103,7 @@ void main() {
     );
   });
 
-  testWidgets('splash screen uses the full-screen artwork asset', (
-    tester,
-  ) async {
+  testWidgets('splash screen uses the logo-only artwork asset', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: TerraSplashScreen()));
 
     final splashImage = tester.widget<Image>(find.byType(Image));
@@ -114,10 +112,10 @@ void main() {
       isA<AssetImage>().having(
         (image) => image.assetName,
         'assetName',
-        'assets/images/splash_screen.png',
+        'assets/images/splash_screen.jpeg',
       ),
     );
-    expect(splashImage.fit, BoxFit.cover);
+    expect(splashImage.fit, BoxFit.contain);
   });
 
   testWidgets('login screen retains account and farm-code inputs', (

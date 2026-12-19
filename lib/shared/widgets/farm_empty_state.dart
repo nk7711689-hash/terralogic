@@ -21,10 +21,10 @@ class FarmEmptyState extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Card(
           elevation: 0,
-          color: TerraTheme.paper,
+          color: TerraTheme.surfaceColor(context),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),
-            side: BorderSide(color: TerraTheme.sage.withValues(alpha: .45)),
+            side: BorderSide(color: TerraTheme.borderColor(context)),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
@@ -35,13 +35,13 @@ class FarmEmptyState extends StatelessWidget {
                   width: 82,
                   height: 82,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5E9),
+                    color: TerraTheme.raisedSurfaceColor(context),
                     borderRadius: BorderRadius.circular(26),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.agriculture_rounded,
                     size: 46,
-                    color: TerraTheme.forest,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -50,8 +50,8 @@ class FarmEmptyState extends StatelessWidget {
                       ? 'لم تقم بإنشاء أو الانضمام إلى أي مزرعة بعد'
                       : 'You have not created or joined a farm yet',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: TerraTheme.ink,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                     height: 1.35,
@@ -64,7 +64,7 @@ class FarmEmptyState extends StatelessWidget {
                       : 'Create your own farm or join an existing one with an invitation code to manage crops, follow workers, and view reports with ease.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.blueGrey.shade700,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 13,
                     height: 1.65,
                   ),
@@ -84,8 +84,8 @@ class FarmEmptyState extends StatelessWidget {
                       isAr ? 'إنشاء مزرعة جديدة' : 'Create a new farm',
                     ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: TerraTheme.forest,
-                      foregroundColor: Colors.white,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       minimumSize: const Size.fromHeight(50),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15),
@@ -108,10 +108,12 @@ class FarmEmptyState extends StatelessWidget {
                           : 'Join a farm (with invitation code)',
                     ),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: TerraTheme.forest,
+                      foregroundColor: Theme.of(context).colorScheme.primary,
                       minimumSize: const Size.fromHeight(50),
                       side: BorderSide(
-                        color: TerraTheme.forest.withValues(alpha: .35),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: .35),
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15),
@@ -131,8 +133,10 @@ class FarmEmptyState extends StatelessWidget {
                       icon: const Icon(Icons.login_rounded),
                       label: Text(isAr ? 'تسجيل الدخول' : 'Log in'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: TerraTheme.forest,
-                        foregroundColor: Colors.white,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimary,
                         minimumSize: const Size.fromHeight(50),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),

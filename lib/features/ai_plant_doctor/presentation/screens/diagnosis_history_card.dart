@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:terralogic/core/terra_theme.dart';
 
 class DiagnosisHistoryCard extends StatelessWidget {
   const DiagnosisHistoryCard({
@@ -299,18 +300,18 @@ class DiagnosisHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textStyle = TextStyle(
-      color: Colors.blueGrey.shade700,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontSize: 11,
       height: 1.35,
     );
 
     return Card(
       elevation: 0,
-      color: Colors.white,
+      color: TerraTheme.surfaceColor(context),
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE3EDE5)),
+        side: BorderSide(color: TerraTheme.borderColor(context)),
       ),
       child: InkWell(
         onTap: onTap,
@@ -328,8 +329,8 @@ class DiagnosisHistoryCard extends StatelessWidget {
                       _result.isEmpty
                           ? (isArabic ? 'تشخيص نباتي' : 'Plant diagnosis')
                           : _result,
-                      style: const TextStyle(
-                        color: Color(0xFF173D32),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),

@@ -135,7 +135,7 @@ class _StartupErrorScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isArabic = AppLanguage.isArabic.value;
     return Scaffold(
-      backgroundColor: TerraTheme.mist,
+      backgroundColor: TerraTheme.pageBackground(context),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
@@ -153,8 +153,8 @@ class _StartupErrorScreen extends StatelessWidget {
                     ? 'تعذر تهيئة التطبيق. يرجى إعادة فتحه.'
                     : 'The app could not start. Please reopen it.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: TerraTheme.ink,
+                style: TextStyle(
+                  color: TerraTheme.textColor(context),
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                 ),
@@ -200,14 +200,14 @@ class _AuthLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: TerraTheme.mist,
+    return Scaffold(
+      backgroundColor: TerraTheme.pageBackground(context),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Image(
-              image: AssetImage('assets/images/logo.png'),
+              image: const AssetImage('assets/images/logo.png'),
               width: 72,
               height: 72,
             ),
@@ -217,11 +217,11 @@ class _AuthLoadingScreen extends StatelessWidget {
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
-                color: TerraTheme.forest,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
             SizedBox(height: 20),
-            CircularProgressIndicator(color: TerraTheme.forest),
+            CircularProgressIndicator(),
           ],
         ),
       ),
@@ -234,8 +234,8 @@ class _AuthStateError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: TerraTheme.mist,
+    return Scaffold(
+      backgroundColor: TerraTheme.pageBackground(context),
       body: Center(child: Text('تعذر التحقق من حالة تسجيل الدخول')),
     );
   }
@@ -259,6 +259,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ValueListenableBuilder<bool>(
       valueListenable: AppLanguage.isArabic,
       builder: (context, isArabic, _) {
@@ -288,10 +289,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             // لا يوجد AppBar هنا حتى لا يتكرر الشريط العلوي مع الشاشات الداخلية
             body: screens[_currentIndex.clamp(0, screens.length - 1)],
             bottomNavigationBar: Container(
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFFFFF),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
                 border: Border(
-                  top: BorderSide(color: Color(0xFFE8ECE9), width: 1),
+                  top: BorderSide(
+                    color: TerraTheme.borderColor(context),
+                    width: 1,
+                  ),
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -357,7 +361,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Widget _buildRestrictedFinanceView(bool isAr) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9F7),
+      backgroundColor: TerraTheme.pageBackground(context),
       appBar: AppBar(
         title: Text(
           isAr ? 'التحليل المالي' : 'Financial Analytics',
@@ -373,7 +377,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
+                  color: TerraTheme.raisedSurfaceColor(context),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -411,6 +415,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Widget _buildNavItem(int index, IconData icon, String label, bool isArabic) {
     final isSelected = _currentIndex == index;
+    final isDark = TerraTheme.isDark(context);
+    final selectedColor = isDark
+        ? TerraTheme.darkGreen
+        : const Color(0xFF145C43);
+    final unselectedColor = isDark
+        ? TerraTheme.darkMutedText
+        : const Color(0xFF73887F);
     return GestureDetector(
       onTap: () => setState(() => _currentIndex = index),
       behavior: HitTestBehavior.opaque,
@@ -422,7 +433,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               ? const EdgeInsets.symmetric(horizontal: 8, vertical: 7)
               : const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFE8F4E9) : Colors.transparent,
+            color: isSelected
+                ? (isDark
+                      ? TerraTheme.darkRaisedSurface
+                      : const Color(0xFFE8F4E9))
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(22),
           ),
           child: isSelected
@@ -431,12 +446,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 19, color: const Color(0xFF145C43)),
+                      Icon(icon, size: 19, color: selectedColor),
                       const SizedBox(width: 5),
                       Text(
                         label,
-                        style: const TextStyle(
-                          color: Color(0xFF145C43),
+                        style: TextStyle(
+                          color: selectedColor,
                           fontWeight: FontWeight.w800,
                           fontSize: 11,
                         ),
@@ -447,14 +462,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 21, color: const Color(0xFF73887F)),
+                    Icon(icon, size: 21, color: unselectedColor),
                     const SizedBox(height: 3),
                     Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF73887F),
+                      style: TextStyle(
+                        color: unselectedColor,
                         fontWeight: FontWeight.w600,
                         fontSize: 10,
                       ),

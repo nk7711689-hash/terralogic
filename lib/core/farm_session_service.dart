@@ -117,6 +117,7 @@ Map<String, dynamic> buildFarmMemberWorkerData({
     'member_role': role,
     'phone': normalizedPhone,
     'email': profileEmail.isNotEmpty ? profileEmail : existingEmail,
+    'photo_url': profile['photo_url']?.toString().trim() ?? '',
     'status': existing['status'] ?? profile['status'] ?? 'active',
     'salary': existing['salary'] ?? profile['salary'] ?? 0.0,
     if (createdAt != null) 'createdAt': createdAt,
@@ -390,6 +391,9 @@ class FarmSessionService {
         ...member,
         'uid': uid,
         'user_id': uid,
+        'photo_url': profilesByUid.containsKey(uid)
+            ? (profilesByUid[uid]?['photo_url']?.toString().trim() ?? '')
+            : (member['photo_url']?.toString().trim() ?? ''),
         'role': member['role'] ?? profilesByUid[uid]?['role'] ?? 'worker',
       };
     }
@@ -400,6 +404,7 @@ class FarmSessionService {
           ...profile,
           'uid': entry.key,
           'user_id': entry.key,
+          'photo_url': profile['photo_url']?.toString().trim() ?? '',
           'role': profile['role'] ?? 'worker',
         };
       });

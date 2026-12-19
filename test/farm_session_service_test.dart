@@ -125,12 +125,14 @@ void main() {
           'name': 'Samer Updated',
           'email': 'Samer@Example.com',
           'phone': '079 123-4567',
+          'photo_url': 'https://images.example.com/samer.jpg',
         },
         existing: {
           'role': 'Agronomist',
           'member_role': 'worker',
           'salary': 75.0,
           'status': 'inactive',
+          'photo_url': 'https://images.example.com/old-photo.jpg',
         },
       );
       final fresh = buildFarmMemberWorkerData(
@@ -147,9 +149,11 @@ void main() {
       expect(existing['status'], 'inactive');
       expect(existing['phone'], '+962791234567');
       expect(existing['email'], 'samer@example.com');
+      expect(existing['photo_url'], 'https://images.example.com/samer.jpg');
       expect(fresh['role'], 'manager');
       expect(fresh['status'], 'active');
       expect(fresh['salary'], 0.0);
+      expect(fresh['photo_url'], '');
     },
   );
 }

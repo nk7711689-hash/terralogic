@@ -9,6 +9,7 @@ import 'package:terralogic/core/phone_number.dart';
 import 'package:terralogic/core/phone_auth_service.dart';
 import 'package:terralogic/core/notification_service.dart';
 import 'package:terralogic/core/farm_session_service.dart';
+import 'package:terralogic/core/terra_theme.dart';
 import 'package:terralogic/shared/widgets/terra_auth_visuals.dart';
 
 String? signUpContactValidationError({
@@ -154,7 +155,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         return Directionality(
           textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
           child: Scaffold(
-            backgroundColor: Colors.white,
+            backgroundColor: TerraTheme.pageBackground(context),
             body: SafeArea(
               child: Column(
                 children: [
@@ -214,7 +215,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                       Text(
                                         '+962',
                                         style: TextStyle(
-                                          color: Colors.grey.shade700,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
                                         ),
@@ -314,7 +317,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     ? 'إذا لديك حساب بالفعل؟ '
                                     : 'Already have an account? ',
                                 style: TextStyle(
-                                  color: Colors.grey.shade700,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                   fontSize: 12,
                                 ),
                               ),
@@ -758,7 +763,9 @@ class _CreateFarmScreenState extends State<CreateFarmScreen> {
                 onPressed: _loading ? null : _resetPassword,
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  foregroundColor: Colors.grey.shade700,
+                  foregroundColor: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant,
                   textStyle: const TextStyle(fontSize: 12),
                 ),
                 child: Text(isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'),
